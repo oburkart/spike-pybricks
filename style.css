@@ -139,3 +139,11 @@ body.view-py #hubLabel{color:#ccc}
 #app{position:relative}
 body.view-home #rail,body.view-home #stage{visibility:hidden}
 body.view-py #blocklyDiv{visibility:hidden}
+
+#fsState{margin-left:auto;font-size:11px;color:#3a9b5c}
+#newBtn{margin-left:8px}
+.pill.on{border-color:#3a9b5c;color:#2c7d48;background:#f0faf3}
+.pill:disabled{opacity:.5;cursor:not-allowed}
+.choice-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.choice-list button{padding:12px;border:1px solid #d5d5d5;background:#fff;border-radius:8px;cursor:pointer;font-size:14px;text-align:left}
+.choice-list button:hover{border-color:#0090F5;background:#f4faff}

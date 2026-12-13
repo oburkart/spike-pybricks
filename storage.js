@@ -16,6 +16,7 @@ const Projects = (() => {
       const i = l.findIndex(x => x.id === p.id);
       if (i < 0) l.push(m); else l[i] = m;
       wr(IDX, l);
+      if (api.onPut) api.onPut(p);
       return true;
     } catch (e) { console.error('Save failed', e); return false; }
   };
@@ -23,7 +24,12 @@ const Projects = (() => {
   api.remove = (id) => {
     localStorage.removeItem(PFX + id);
     wr(IDX, api.list().filter(x => x.id !== id));
+    if (api.onRemove) api.onRemove(id);
   };
+
+  // Serializable form used for backups and the autosave folder
+  api.toFile = (p) => ({format:'spike-pybricks-project', version:2, id:p.id, name:p.name, kind:p.kind,
+    modified:p.modified, workspace:p.workspace, code:p.code, exports:p.exports || [], importedVars:p.importedVars || []});
 
   api.create = (name, kind, extra) => {
     const p = Object.assign({id:api.newId(), name, kind, modified:Date.now(), exports:[], importedVars:[]}, extra || {});

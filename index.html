@@ -13,7 +13,8 @@
   <div id="tab"><input id="projectName" value="run motor 1% speeed" spellcheck="false"><button id="tabClose" class="icon-btn">&times;</button></div>
   <button id="exampleBtn" class="pill">Example: Xbox tank drive</button>
   <button id="exportsBtn" class="pill" title="Choose what other programs can import">Public items…</button>
-  <button id="newBtn" class="icon-btn plus" title="New project">+</button>
+  <span id="fsState"></span>
+  <button id="newBtn" class="icon-btn plus" title="New program">+</button>
 </header>
 <main id="app">
   <nav id="rail"></nav>
@@ -39,6 +40,7 @@
   </div>
   <section id="home">
     <div class="home-head"><h1>My programs</h1><span class="grow"></span>
+      <button id="folderBtn" class="pill" title="Save every program into a folder on this computer">Choose autosave folder…</button>
       <button id="homeImport" class="pill">Import .py / .json</button>
       <button id="homeNew" class="pill primary">+ New program</button></div>
     <div id="homeList"></div>
@@ -69,6 +71,7 @@
 <script src="vendor/blockly/python_compressed.js"></script>
 <script src="vendor/blockly/msg/en.js"></script>
 <script src="storage.js"></script>
+<script src="folder.js"></script>
 <script src="hub.js"></script>
 <script src="compile.js"></script>
 <script src="dialogs.js"></script>

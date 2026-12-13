@@ -250,5 +250,19 @@ const Dialogs = (() => {
     });
   }
 
-  return {askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog};
+  // ---------- choose one of several actions ----------
+  function choice(title, message, options) {
+    return new Promise((resolve) => {
+      const c = open('<div class="dlg-title">' + esc(title) + '</div><button class="dlg-x" data-act="x">\u2715</button>' +
+        '<div class="dlg-body"><div class="dlg-msg">' + esc(message) + '</div><div class="choice-list">' +
+        options.map(o => '<button data-v="' + esc(o.value) + '">' + esc(o.label) + '</button>').join('') + '</div></div>');
+      c.addEventListener('click', (e) => {
+        if (e.target.dataset && e.target.dataset.act === 'x') { close(); resolve(null); return; }
+        const v = e.target.dataset && e.target.dataset.v;
+        if (v) { close(); resolve(v); }
+      });
+    });
+  }
+
+  return {askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, choice};
 })();

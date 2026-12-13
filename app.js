@@ -320,8 +320,7 @@ function showMenu(row, m) {
     });
     add('Backup (.json)', () => {
       const p = Projects.get(m.id);
-      download(safeName(m.name) + '.json', JSON.stringify({format:'spike-pybricks-project', version:1,
-        name:p.name, kind:p.kind, workspace:p.workspace, exports:p.exports, importedVars:p.importedVars}, null, 1), 'application/json');
+      download(safeName(m.name) + '.json', JSON.stringify(Projects.toFile(p), null, 1), 'application/json');
     });
   } else {
     add('Download .py', () => download(safeName(m.name) + '.py', Projects.get(m.id).code || '', 'text/x-python'));
@@ -350,8 +349,9 @@ $('importFile').onchange = async (e) => {
       const p = Projects.create(base, 'py', {code:text}); renderHome(); openProject(p.id);
     } else {
       const j = JSON.parse(text);
-      if (j.format !== 'spike-pybricks-project' || !j.workspace) throw new Error('Not a program backup file.');
-      const p = Projects.create(j.name || base, 'blocks', {workspace:j.workspace, exports:j.exports || [], importedVars:j.importedVars || []});
+      if (j.format !== 'spike-pybricks-project' || !(j.workspace || j.code !== undefined)) throw new Error('Not a program backup file.');
+      const p = Projects.create(j.name || base, j.kind === 'py' ? 'py' : 'blocks',
+        j.kind === 'py' ? {code:j.code || ''} : {workspace:j.workspace, exports:j.exports || [], importedVars:j.importedVars || []});
       renderHome(); openProject(p.id);
     }
   } catch (err) { conLog('Import failed: ' + err.message + '\n', 'err'); }
@@ -456,4 +456,44 @@ $('downloadBtn').onclick = () => {
 // ---------------- start: main menu ----------------
 renderHome();
 setView('home');
+
+// ---------------- autosave folder ----------------
+function folderUI(f) {
+  const b = $('folderBtn');
+  if (!f.supported) { b.textContent = 'Folder autosave (Chrome / Edge only)'; b.disabled = true; return; }
+  b.disabled = false;
+  b.textContent = f.state === 'ready' ? '\u2713 Autosaving to \u201C' + f.name + '\u201D'
+    : f.state === 'needs' ? 'Reconnect folder \u201C' + f.name + '\u201D' : 'Choose autosave folder\u2026';
+  b.classList.toggle('on', f.state === 'ready');
+  if (f.state !== 'ready') $('fsState').textContent = '';
+}
+FolderSync.onState = folderUI;
+FolderSync.onSaved = (t) => { $('fsState').textContent = '\u2713 saved to folder ' + t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); };
+FolderSync.onError = (m) => conLog('Folder autosave: ' + m + '\n', 'err');
+Projects.onPut = (p) => FolderSync.save(p);
+Projects.onRemove = (id) => FolderSync.remove(id);
+
+$('folderBtn').onclick = async () => {
+  try {
+    if (FolderSync.state === 'none') await FolderSync.choose();
+    else if (FolderSync.state === 'needs') { await FolderSync.reconnect(); if (FolderSync.state !== 'ready') await FolderSync.choose(); }
+    else {
+      const v = await Dialogs.choice('Autosave folder', 'Every program is saved to \u201C' + FolderSync.name + '\u201D as a .json file (for this app) and a .py file (generated Python).', [
+        {value:'import', label:'Load programs from this folder'},
+        {value:'change', label:'Choose a different folder\u2026'},
+        {value:'stop', label:'Stop autosaving to a folder'}]);
+      if (v === 'change') await FolderSync.choose();
+      else if (v === 'stop') await FolderSync.disconnect();
+      else if (v === 'import') {
+        const r = await FolderSync.importAll();
+        conLog('Folder import: ' + r.added + ' new, ' + r.updated + ' updated\n', 'sys'); renderHome();
+      }
+    }
+  } catch (e) { if (e.name !== 'AbortError') conLog('Folder: ' + e.message + '\n', 'err'); }
+};
+FolderSync.init();
+// Browsers require a click before they re-grant folder access: do it on the first click anywhere
+document.addEventListener('pointerdown', (e) => {
+  if (FolderSync.state === 'needs' && !e.target.closest('#folderBtn')) FolderSync.reconnect().catch(() => {});
+}, {once:true});
 // TODO (later): live code preview via ws.addChangeListener
