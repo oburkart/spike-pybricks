@@ -17,7 +17,7 @@ const ws = Blockly.inject('blocklyDiv', {
   theme: THEME, renderer: 'zelos',
   grid: {spacing:24, length:2, colour:'#cfcfcf', snap:true},
   zoom: {controls:false, wheel:true, startScale:0.85, maxScale:2, minScale:0.4, scaleSpeed:1.2},
-  move: {scrollbars:true, drag:true, wheel:true},
+  move: {scrollbars:false, drag:true, wheel:true},
   trashcan: false
 });
 
@@ -206,6 +206,7 @@ let sigTimer = null, saveT = null;
 ws.addChangeListener((e) => {
   if (e.isUiEvent || loading) return;
   scheduleSave();
+  if (typeof Panel !== 'undefined') Panel.schedule();
   clearTimeout(sigTimer);
   sigTimer = setTimeout(() => {
     syncImports();
@@ -233,6 +234,7 @@ function setView(v) {
   document.body.classList.remove('view-home', 'view-blocks', 'view-py');
   document.body.classList.add('view-' + v);
   if (v === 'blocks') setTimeout(() => { Blockly.svgResize(ws); layoutOverlays(); }, 30);
+  if (typeof Panel !== 'undefined') Panel.onView(v);
 }
 const START = {blocks:{languageVersion:0, blocks:[{type:'program_start', x:60, y:100}]}};
 const title = () => { $('canvasTitle').textContent = $('projectName').value; };

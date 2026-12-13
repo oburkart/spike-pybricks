@@ -147,3 +147,28 @@ body.view-py #blocklyDiv{visibility:hidden}
 .choice-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .choice-list button{padding:12px;border:1px solid #d5d5d5;background:#fff;border-radius:8px;cursor:pointer;font-size:14px;text-align:left}
 .choice-list button:hover{border-color:#0090F5;background:#f4faff}
+
+*{scrollbar-width:thin;scrollbar-color:#cfcfcf transparent}
+.blocklyScrollbarHorizontal,.blocklyScrollbarVertical,.blocklyFlyoutScrollbar{display:none!important}
+#sidePanel{display:none;width:400px;flex:none;background:#fff;border-left:1px solid #e6e6e6;flex-direction:column;min-width:0}
+body.view-blocks.panel-open #sidePanel{display:flex}
+.sp-head{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #eee}
+.sp-head .grow{flex:1}
+.sp-btn{border:1px solid #d5d5d5;background:#fff;border-radius:6px;padding:4px 9px;font-size:11px;cursor:pointer;color:#444}
+.sp-btn:hover{background:#f3f3f3}
+.sp-btn.primary{background:#0090F5;border-color:#0090F5;color:#fff}.sp-btn.primary:disabled{background:#b8dcf7;border-color:#b8dcf7;cursor:not-allowed}
+.sp-btn[hidden]{display:none}
+#spStatus{padding:6px 12px;font-size:11px;color:#777;border-bottom:1px solid #f1f1f1;min-height:30px}
+#spStatus.ok,#spAddMsg.ok{color:#2c7d48}#spStatus.err,#spAddMsg.err{color:#c43}
+#spCode{flex:1;min-height:120px;border:0;outline:0;resize:none;background:#1e1e1e;color:#e6e6e6;font:12px/1.5 Consolas,monospace;padding:10px 12px;tab-size:4;white-space:pre}
+.sp-actions{display:flex;gap:6px;padding:6px 10px;background:#fafafa;flex-wrap:wrap}
+.sp-actions:empty{display:none}
+.sp-add{border-top:1px solid #e6e6e6;padding:8px 10px 10px;background:#fafafa}
+.sp-add-head{display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px;color:#444}
+.sp-add-head label{font-size:11px;color:#777}
+#spAdd{width:100%;border:1px solid #cfcfcf;border-radius:6px;padding:8px;font:12px/1.4 Consolas,monospace;resize:vertical;outline:0}
+#spAdd:focus{border-color:#0090F5}
+#spAddMsg{font-size:11px;min-height:16px;margin-top:4px}
+#toBlocksBtn{display:none;position:absolute;z-index:4;left:24px;top:14px}
+body.view-py #toBlocksBtn{display:block}
+body.view-py #pyWrap{padding-top:56px}

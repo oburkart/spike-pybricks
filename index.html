@@ -21,6 +21,7 @@
   <div id="stage">
     <div id="blocklyDiv"></div>
     <div id="canvasTitle"></div>
+    <button id="toBlocksBtn" class="pill" title="Turn this Python into blocks (only works for code that matches the blocks)">Convert to blocks</button>
     <div id="pyWrap"><textarea id="pyText" spellcheck="false" placeholder="# Pybricks Python"></textarea></div>
     <button id="connectBtn" title="Connect hub"><span class="phone"></span><span id="connectLabel">Connect</span></button>
     <div id="bottomLeft">
@@ -38,6 +39,22 @@
       <button id="playBtn" class="round" title="Run on hub" disabled>&#9654;</button>
     </div>
   </div>
+  <aside id="sidePanel">
+    <div class="sp-head"><b>Python</b><span class="grow"></span>
+      <button id="spCopy" class="sp-btn">Copy</button><button id="spDownload" class="sp-btn">.py</button>
+      <button id="spClose" class="icon-btn">&times;</button></div>
+    <div id="spStatus"></div>
+    <textarea id="spCode" spellcheck="false"></textarea>
+    <div class="sp-actions"><button id="spApply" class="sp-btn primary" hidden>Apply to blocks</button>
+      <button id="spRevert" class="sp-btn" hidden>Revert</button>
+      <button id="spSavePy" class="sp-btn" hidden>Save as Python program</button></div>
+    <div class="sp-add">
+      <div class="sp-add-head"><b>Add a block by typing Python</b>
+        <label><input type="checkbox" id="spAuto" checked> add when valid</label></div>
+      <textarea id="spAdd" rows="3" spellcheck="false" placeholder="e.g.  motor_A.run_angle(speed_A, 360)&#10;Enter adds it to the stack (after the selected block). Shift+Enter = new line."></textarea>
+      <div id="spAddMsg"></div>
+    </div>
+  </aside>
   <section id="home">
     <div class="home-head"><h1>My programs</h1><span class="grow"></span>
       <button id="folderBtn" class="pill" title="Save every program into a folder on this computer">Choose autosave folder…</button>
@@ -78,6 +95,8 @@
 <script src="blocks.js"></script>
 <script src="generator.js"></script>
 <script src="toolbox.js"></script>
+<script src="pyparse.js"></script>
 <script src="app.js"></script>
+<script src="panel.js"></script>
 </body>
 </html>
