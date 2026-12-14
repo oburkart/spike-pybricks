@@ -166,7 +166,7 @@ G.forBlock['any_value'] = (b) => {
 };
 G.forBlock['import_program'] = () => '';
 G.forBlock['lib_call'] = (b) => {
-  const nm = G.getProcedureName ? G.getProcedureName(b.libName_) : G.nameDB_.getName(b.libName_, 'PROCEDURE');
+  const nm = b.libPy_ ? b.libName_ : (G.getProcedureName ? G.getProcedureName(b.libName_) : G.nameDB_.getName(b.libName_, 'PROCEDURE'));
   const args = b.libArgs_.map((a, i) => val(b, 'ARG' + i));
   return nm + '(' + args.join(', ') + ')\n';
 };
@@ -185,6 +185,7 @@ function libraryCode(id, seen, warns) {
   if (!id || seen.has(id)) return '';
   seen.add(id);
   const p = Projects.get(id);
+  if (p && p.kind === 'py') return '# ---- imported Python program: ' + p.name.replace(/\s+/g, ' ') + ' ----\n' + Projects.stripMain(p.code).trim() + '\n\n';
   if (!p || p.kind !== 'blocks' || !p.workspace) { warns.push('Imported program not found or empty.'); return ''; }
   const w = new Blockly.Workspace();
   let out = '';

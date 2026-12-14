@@ -193,7 +193,7 @@ class FieldProgram extends Blockly.FieldTextInput {
   constructor(v) { super(v || ''); }
   static fromJson(o) { return new FieldProgram(o['text']); }
   showEditor_() {
-    const others = Projects.list().filter(p => p.kind === 'blocks' && p.id !== Projects.currentId);
+    const others = Projects.list().filter(p => p.id !== Projects.currentId);
     Dialogs.pickProgram(others, this.getValue()).then((id) => { if (id) this.setValue(id); });
   }
   getDisplayText_() {
@@ -220,8 +220,8 @@ Blockly.Blocks['lib_call'] = {
     this.appendDummyInput('HEAD').appendField(this.libName_);
     this.libArgs_.forEach((a, i) => this.appendValueInput('ARG' + i).appendField(a));
   },
-  saveExtraState() { return {name:this.libName_, args:this.libArgs_}; },
-  loadExtraState(s) { this.libName_ = s.name; this.libArgs_ = s.args || []; this.rebuild_(); }
+  saveExtraState() { return {name:this.libName_, args:this.libArgs_, py:!!this.libPy_}; },
+  loadExtraState(s) { this.libName_ = s.name; this.libArgs_ = s.args || []; this.libPy_ = !!s.py; this.rebuild_(); }
 };
 
 // Typed-in value for custom block inputs ("number or text"): a pill you can click and type into
