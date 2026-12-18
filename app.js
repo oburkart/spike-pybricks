@@ -415,6 +415,7 @@ function renderHome() {
   box.className = AppSettings.get('home.layout', 'cards');
   box.innerHTML = '';
   const all = Projects.list(), nb = all.filter(m => m.kind === 'blocks').length;
+  backupUI(all);
   $('homeStats').textContent = all.length ? all.length + (all.length === 1 ? ' program' : ' programs') +
     ' · ' + nb + ' blocks · ' + (all.length - nb) + ' Python' : '';
   const byName = (a, b) => a.name.localeCompare(b.name, undefined, {numeric:true});
@@ -454,6 +455,54 @@ function renderHome() {
   });
 }
 $('homeSearch').addEventListener('input', renderHome);
+
+// ---------------- back up / restore every program ----------------
+// One file with all programs. Restoring keeps program ids (so imports between programs keep working) and never
+// replaces a program that is newer in this browser.
+const BACKUP_DAYS = 7;
+function backupAll() {
+  saveNow();
+  const programs = Projects.list().map(m => Projects.get(m.id)).filter(Boolean).map(p => Projects.toFile(p));
+  const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+  const team = String(AppSettings.get('home.team', '')).trim();
+  download(safeName(team || 'programs') + '-backup-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '.json',
+    JSON.stringify({format:'spike-pybricks-backup', version:1, created:Date.now(), programs}), 'application/json');
+  AppSettings.set('backup.last', Date.now());
+  renderHome();
+}
+async function restoreAll(j) {
+  let added = 0, updated = 0, kept = 0;
+  (j.programs || []).forEach(p => {
+    if (!p || !p.id || !(p.workspace || p.code !== undefined)) return;
+    const local = Projects.get(p.id);
+    if (local && (local.modified || 0) >= (p.modified || 0)) { kept++; return; }
+    Projects.put({id:p.id, name:p.name || 'Untitled', kind:p.kind === 'py' ? 'py' : 'blocks', modified:p.modified || Date.now(),
+      workspace:p.workspace, code:p.code, exports:p.exports || [], importedVars:p.importedVars || []});
+    if (local) updated++; else added++;
+  });
+  renderHome();
+  await Dialogs.choice('Backup restored', added + ' new, ' + updated + ' updated' +
+    (kept ? ', ' + kept + ' kept as they are (the copy in this browser is the same or newer)' : '') + '.', [{value:'ok', label:'OK'}]);
+}
+// Reminder text when a backup is due, else ''
+function backupDue(all) {
+  if (!all.length || !AppSettings.get('home.backupReminder', true) || FolderSync.state === 'ready') return '';
+  if (Date.now() < AppSettings.get('backup.snooze', 0)) return '';
+  const last = AppSettings.get('backup.last', 0);
+  if (!all.some(m => m.modified > last)) return '';
+  if (!last) return 'These programs have never been backed up.';
+  const days = Math.floor((Date.now() - last) / 86400000);
+  return days >= BACKUP_DAYS ? 'Last backup: ' + days + ' days ago.' : '';
+}
+function backupUI(all) {
+  const due = backupDue(all), last = AppSettings.get('backup.last', 0);
+  $('backupNote').hidden = !due;
+  $('backupNoteText').textContent = due;
+  $('backupBtn').title = 'Download one file with every program' + (last ? ' (last backup ' + ago(last) + ')' : '');
+}
+$('backupBtn').onclick = $('backupNow').onclick = backupAll;
+$('backupLater').onclick = () => { AppSettings.set('backup.snooze', Date.now() + 3 * 86400000); renderHome(); };
+$('appVersion').textContent = 'Version ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : 'dev');
 
 function showMenu(row, m) {
   document.querySelectorAll('.prog-menu').forEach(x => x.remove());
@@ -508,6 +557,7 @@ $('importFile').onchange = async (e) => {
       const p = Projects.create(base, 'py', {code:text}); renderHome(); openProject(p.id);
     } else {
       const j = JSON.parse(text);
+      if (j.format === 'spike-pybricks-backup') { await restoreAll(j); return; }
       if (j.format !== 'spike-pybricks-project' || !(j.workspace || j.code !== undefined)) throw new Error('Not a program backup file.');
       const p = Projects.create(j.name || base, j.kind === 'py' ? 'py' : 'blocks',
         j.kind === 'py' ? {code:j.code || ''} : {workspace:j.workspace, exports:j.exports || [], importedVars:j.importedVars || []});
@@ -527,7 +577,8 @@ const SETTINGS = [
     {key:'home.layout', label:'Show programs as', def:'cards', options:[['cards', 'Cards'], ['list', 'List']]},
     {key:'home.sort', label:'Sort programs by', def:'recent', options:[['recent', 'Last edited'], ['name', 'Name']]},
     ['home.thumbs', 'Show a preview of each program', true],
-    ['home.openLast', 'Open the last edited program when the app starts']]},
+    ['home.openLast', 'Open the last edited program when the app starts'],
+    ['home.backupReminder', 'Remind me to back up (weekly, unless an autosave folder is set)', true]]},
   {title:'Block editor', items:[
     ['ed.grid', 'Show the grid', true],
     ['ed.snap', 'Snap blocks to the grid', true],
@@ -670,6 +721,7 @@ function folderUI(f) {
     : f.state === 'needs' ? 'Reconnect folder \u201C' + f.name + '\u201D' : 'Choose autosave folder\u2026';
   b.classList.toggle('on', f.state === 'ready');
   if (f.state !== 'ready') $('fsState').textContent = '';
+  renderHome();   // the backup reminder depends on the folder
 }
 FolderSync.onState = folderUI;
 FolderSync.onSaved = (t) => { $('fsState').textContent = '\u2713 saved to folder ' + t.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); };

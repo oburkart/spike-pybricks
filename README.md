@@ -1,51 +1,135 @@
-# Blocks to Pybricks (SPIKE Prime)
+# Blocks to Pybricks (SPIKE Prime): coach's guide
 
-Static site: block editor -> Pybricks Python -> upload to a hub over Web Bluetooth.
+A block editor in the browser, in the style of the LEGO SPIKE app, for robots running **Pybricks**.
+Students build with blocks (or write Python), and the site turns the program into Pybricks Python and
+sends it to the hub over Bluetooth. Nothing needs installing on the students' computers.
 
-## Math formula block
-Operators has a "ƒ" formula block. Click its formula to open the editor: type with suggestions, or use the
-buttons (Basic, Rounding, Powers & roots, Trig, Compare & lists). The preview shows the formula in maths
-notation, and mistakes are explained in plain words. `^` means power.
+---
 
-Variables are used by name. Any other name becomes a slot on the block (`a =`) for sensor, motor or
-variable blocks. Everything from Python's math library works; functions the hub's `umath` lacks
-(hypot, log10, sinh, gcd, factorial, comb, erf, gamma, ...) are added as small helpers only when used.
-Trig uses radians, like Python: `sin(radians(30))`. `nextafter` and `ulp` are not available.
+## Before the season
 
-⚙ Settings (top bar, or ⚙ in the editor) can turn on templates, a "try it" calculator, and the
-advanced functions and templates. Hidden functions still work when typed.
+### 1. Put Pybricks on every hub
+The hubs need the **Pybricks firmware** instead of the LEGO firmware. Install it from
+[code.pybricks.com](https://code.pybricks.com) (connect the hub, then follow "Install Pybricks firmware").
+The Pybricks site also explains how to put the LEGO firmware back if a hub needs the SPIKE app again.
+Give each hub its own name while installing ("Team 3 robot", ...): the Connect list shows these names.
 
-## Customizing the toolbox
-"Customize" at the bottom of the left rail hides categories or single blocks you don't use
-(right-click a block in the toolbox to hide just that one). The choice is saved in this browser;
-blocks already in a program keep working. The ☰ button next to Center lines up the block stacks.
+### 2. Check the computers
+- **Chrome or Edge** on Windows, Mac, Linux or a Chromebook. Safari, Firefox and iPads can't do Web
+  Bluetooth, so they can build programs but can't run them on a hub.
+- The computer needs Bluetooth turned on.
 
-## Paths
-The Paths category has one block, "run path plan". Click its pencil field to open the
-Path Plotter (`plotter/path_plotter.html`, a copy of `Path Plotter FLL/path_plotter.html`)
-inside the editor. Plan everything there (setup, paths, obstacles, simulate) and press Done.
+### 3. Give the teams the link
+The site is hosted on GitHub Pages (Settings > Pages > Deploy from branch > main / root). Share that
+https link. It must be https (or localhost), or Bluetooth won't work.
 
-The block keeps the plotter project and the code the plotter generates. The plotter's planner
-and `robot = Robot(...)` go into the program header once (from the first plan block), and each
-block runs its own paths where it sits. An action with the same name as a My Block (without
-inputs) runs that My Block. The motor ports set in the plotter belong to the plan: don't use
-them in other blocks. The background image is kept in this browser.
+---
 
-Other plan blocks are drawn faded (they don't run) and can be copied into the open plan from the
-top bar. "Sections" hides plotter panels you don't use ("Simple" hides the tuning ones); hidden
-panels keep their settings, and the choice is saved in this browser.
+## Students' work: where it lives and how to keep it safe
 
-When the plotter changes, copy `path_plotter.html` into `plotter/` again.
-Programs made with the older "set robot position" / "drive path" blocks still load and run.
+**Programs are saved in the browser on that computer**, automatically, as students work. They are
+**not** in the cloud. They are lost when someone:
+- clears the browser's data or history ("cookies and site data"),
+- uses a different computer, a different browser, or a guest / incognito window,
+- uses a school computer that resets itself.
 
-## Run locally
-1. Run `setup-vendor.bat` once (needs Node.js and Git). It downloads Blockly and the mpy-cross compiler into `vendor/`.
-2. `python -m http.server 8000` and open http://localhost:8000
+Ways to protect them, from simplest to most automatic:
 
-## Deploy to GitHub Pages
-Commit everything including `vendor/` and `.nojekyll`, push, then
-Settings > Pages > Deploy from branch > main / (root).
-Web Bluetooth works on https (Pages) and on localhost, in Chrome and Edge only.
+| | What it does | Good for |
+|---|---|---|
+| **Back up all programs** (home page) | Downloads one `.json` file with every program | Weekly backups; moving to a new computer; you collecting team work |
+| **Import or restore** (home page) | Opens a `.py` file, a single program backup, or an all-programs backup | Restoring; sharing programs between computers |
+| **Autosave folder** (home page, Chrome/Edge) | Saves every program into a folder on the computer, as `.json` and `.py`, every time it changes | Team laptops that stay with the team; a OneDrive / Google Drive synced folder gives cloud backup |
+| **⋮ > Backup (.json)** on a program | One program only | Sending one program to another team member |
+
+- The home page shows a **yellow reminder** when programs have changed and haven't been backed up for a
+  week (or never). It doesn't appear when an autosave folder is set. It can be turned off in Settings.
+- Restoring **never overwrites newer work**: a program that is newer in the browser than in the backup is
+  kept. Restoring the same backup twice is harmless.
+- Programs keep their identity across backups, so programs that use other programs (see "Sharing
+  code between programs") still work after a restore on another computer.
+
+**Suggested routine:** one student per team presses *Back up all programs* at the end of each meeting
+and puts the file in the team's shared drive. On competition day, bring a backup on a USB stick.
+
+---
+
+## What to show the teams
+
+### Building
+- Blocks are grouped like in the SPIKE app (Motors, Movement, Light, Sound, Events, Control, Sensors,
+  Operators, Variables, My Blocks), plus **Pybricks** and **Xbox controller** blocks.
+- **Paths**: the "run path plan" block opens the Path Plotter. Draw the robot's route on the field,
+  simulate it, press Done. The block then drives that route.
+- **ƒ formula block** (Operators): type a maths formula instead of nesting many operator blocks. It
+  explains mistakes in plain words.
+- **Customize** (bottom of the left rail) hides categories or blocks a team doesn't need yet. That's handy
+  for beginners. Right-click a toolbox block to hide just that one.
+
+### Editing shortcuts
+| Do this | To |
+|---|---|
+| **Shift + click** blocks | Select several blocks |
+| **Shift + drag** on empty canvas | Select every block inside a box |
+| **Right-click** a selected block | Duplicate, disable, collapse, comment or delete all selected blocks |
+| Right-click > **Separate from stack** | Pull blocks out without the blocks below or inside them; the gap closes |
+| **Ctrl + drag** (Mac: **Option + drag**) | The same, while dragging the blocks away |
+| **Delete** / **Backspace** | Delete the selected block(s) |
+| **Ctrl + Z** / **Ctrl + Y** | Undo / redo (also the arrow buttons at the bottom) |
+| **Ctrl + mouse wheel**, or pinch | Zoom; the plain wheel scrolls |
+| ☰ button (bottom left) | Line up all the block stacks |
+
+### Running
+1. **Connect** (top left), then choose the hub.
+2. **▶** compiles the program and runs it on the hub. **■** stops it.
+3. The **Hub console** shows what the program prints. When something goes wrong, it explains the error
+   in plain words and points at the line of code.
+
+### Moving towards Python
+- **</>** opens the Python panel: the program as Pybricks Python, live. Students can edit the text and
+  press *Apply to blocks*, or type one line of Python to add it as a block.
+- On the home page, **⋮ > Convert to Python program** makes a Python copy of a block program. Python
+  programs open in a code editor with error highlighting. *Convert to blocks* works for code that
+  matches the blocks.
+
+### Sharing code between programs
+A program can **import** another one (My Blocks > "import program"). Use **Public items…** (top bar) to
+choose which variables, lists and My Blocks other programs may use. This lets a team keep shared
+"drive straight" or "turn" My Blocks in one program and use them in every mission.
+
+### Settings (⚙, top right)
+Team name on the home page, cards or list, sort order, program previews, open the last program at
+start, backup reminder, grid and snapping, starting zoom, open the Python panel automatically, clear
+the console on every run, and the formula block options. Settings are kept per browser.
+
+---
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| Hub isn't in the Connect list | Hub switched on and not connected to another computer or app? Bluetooth on? Pybricks firmware installed? |
+| "Web Bluetooth is not available" | Use Chrome or Edge, through the https link |
+| A team doesn't have the latest version | Compare the **Version** at the bottom of the home page with yours; press **Ctrl + F5** (Mac: Cmd + Shift + R) |
+| Programs disappeared | Same computer, same browser, same link? Otherwise *Import or restore* their latest backup |
+| "The program could not be compiled" | Read the explanation in the console; it names the line and how to fix it |
+| Robot keeps running after a crash | Press **■**, or the hub's center button |
+
+---
+
+## For you: updating the site
+
+- **Publish changes:** run `push.bat` (optionally with a message: `push.bat new mission blocks`). It
+  stamps the version shown on the home page with the date and time (`version.js`), then commits
+  everything and pushes. GitHub Pages updates within a minute or two.
+- **Screenshots** named `Screenshot*.png` are never pushed (`.gitignore`).
+- **Home page pictures (optional):** `img/hero.jpg` (wide banner photo, about 1600×450) and `img/logo.png`
+  (square team or club logo). Without them the page uses its built-in design.
+- **Run locally:** run `setup-vendor.bat` once (needs Node.js and Git; downloads Blockly and the mpy-cross
+  compiler into `vendor/`), then `python -m http.server 8000` and open http://localhost:8000.
+- **Path Plotter:** when `Path Plotter FLL/path_plotter.html` changes, copy it into `plotter/` again.
+  The plotter's background image and panel choices are kept per browser.
+- `vendor/` and `.nojekyll` must stay in the repository for GitHub Pages.
 
 ## Third-party code (in vendor/)
 - Blockly (Apache-2.0)

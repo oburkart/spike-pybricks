@@ -68,16 +68,25 @@
       </div>
       <div class="hero-actions">
         <button id="homeNew" class="hero-btn primary">+ New program</button>
-        <button id="homeImport" class="hero-btn">Import .py / .json</button>
+        <button id="homeImport" class="hero-btn" title="Open a .py file, a program backup or a backup of all programs">Import or restore</button>
       </div>
     </div>
     <div class="home-tools">
       <input id="homeSearch" type="search" placeholder="Search programs" spellcheck="false">
       <div id="homeStats"></div>
       <span class="grow"></span>
+      <button id="backupBtn" class="pill" title="Download one file with every program">Back up all programs</button>
       <button id="folderBtn" class="pill" title="Save every program into a folder on this computer">Choose autosave folder…</button>
     </div>
+    <div id="backupNote" class="backup-note" hidden>
+      <span class="bn-ico">!</span>
+      <span><b id="backupNoteText"></b> Programs are saved only in this browser: clearing browser data or changing computers loses them.</span>
+      <span class="grow"></span>
+      <button id="backupNow" class="pill primary">Back up now</button>
+      <button id="backupLater" class="icon-btn" title="Remind me in 3 days">&times;</button>
+    </div>
     <div id="homeList"></div>
+    <div id="appVersion" class="app-version"></div>
     <input type="file" id="importFile" accept=".py,.json" hidden>
   </section>
 </main>
@@ -100,6 +109,7 @@
   </div>
 </div>
 
+<script src="version.js"></script>
 <script src="vendor/blockly/blockly_compressed.js"></script>
 <script src="vendor/blockly/blocks_compressed.js"></script>
 <script src="vendor/blockly/python_compressed.js"></script>
