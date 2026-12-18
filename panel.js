@@ -24,6 +24,7 @@ const Panel = (() => {
     if (!visible() || (dirty && !force)) return;
     try { code.value = generatePybricks(ws); } catch (e) { code.value = '# Could not generate code: ' + e.message; }
     dirty = false; parsed = null;
+    if (code.editor) code.editor.mark(null);
     status('Live preview \u2013 updates as you build. Edit the text to change your blocks.', 'ok');
     syncButtons();
   }
@@ -35,8 +36,14 @@ const Panel = (() => {
     clearTimeout(tVal);
     tVal = setTimeout(() => {
       parsed = PyBlocks.fromProgram(code.value);
+      // A Python mistake explains more than "can't become blocks", so it goes first (and blocks Apply)
+      const syn = Diagnose.python(code.value).find(p => p.sev === 'error');
+      if (syn) parsed = {ok:false, line:syn.line, error:syn.msg + '. Fix: ' + syn.hint};
       if (parsed.ok) status('\u2713 Valid \u2013 ' + parsed.count + ' blocks. Press Apply to rebuild the blocks from this text.', 'ok');
       else status('\u2717 Line ' + parsed.line + ': ' + parsed.error + '  (you can still save it as a Python program)', 'err');
+      // Python mistakes are already in the editor's Problems list; mark only the "no block matches" case
+      if (code.editor) code.editor.mark(syn || parsed.ok ? null : parsed.line, 'Can\'t become blocks: ' + parsed.error,
+        'This is valid Python, but no block matches it. Change it to code like the blocks make, or save it as a Python program.');
       syncButtons();
     }, 350);
   });
@@ -122,11 +129,20 @@ const Panel = (() => {
   $('toBlocksBtn').onclick = async () => {
     if (!cur || cur.kind !== 'py') return;
     saveNow();
-    const r = PyBlocks.fromProgram($('pyText').value);
-    if (!r.ok) { await Dialogs.confirmBox('Line ' + r.line + ': ' + r.error + '\n\nOnly code that matches the blocks in this app can be converted.', 'OK'); return; }
+    const src = $('pyText').value, syn = Diagnose.python(src).find(p => p.sev === 'error');
+    if (syn) {
+      await Dialogs.confirmBox('Line ' + syn.line + ': ' + syn.msg + '\n' + (src.split('\n')[syn.line - 1] || '').trim() + '\n\nFix: ' + syn.hint, 'OK');
+      if ($('pyText').editor) $('pyText').editor.refresh();
+      return;
+    }
+    const r = PyBlocks.fromProgram(src);
+    if ($('pyText').editor) $('pyText').editor.mark(r.ok ? null : r.line, 'Can\'t become blocks: ' + (r.error || ''),
+      'This is valid Python, but no block matches it. Only code like the blocks make can be converted.');
+    if (!r.ok) { await Dialogs.confirmBox('Line ' + r.line + ': ' + r.error + '\n' + (src.split('\n')[r.line - 1] || '').trim() +
+      '\n\nThis is valid Python, but no block matches it. Only code like the blocks make can be converted.', 'OK'); return; }
     const p = Projects.create(cur.name + ' (blocks)', 'blocks', {workspace:r.state});
     openProject(p.id);
   };
 
-  return {schedule, onView, refresh};
+  return {schedule, onView, refresh, setOpen};
 })();

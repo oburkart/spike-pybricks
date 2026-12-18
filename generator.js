@@ -1,11 +1,11 @@
 /* Blocks -> Pybricks (SPIKE Prime hub) */
 const G = Blockly.Python;
-G.addReservedWords('hub,wait,drive,timer,xbox,Port,Motor,Color,Icon,Button,Stop,Side,Axis,Direction,DriveBase,StopWatch,ColorSensor,UltrasonicSensor,ForceSensor,XboxController,PrimeHub,pixel_brightness,drive_speed,MM_PER_ROT');
+G.addReservedWords('hub,wait,drive,timer,xbox,Port,Motor,Color,Icon,Button,Stop,Side,Axis,Direction,DriveBase,StopWatch,ColorSensor,UltrasonicSensor,ForceSensor,XboxController,PrimeHub,pixel_brightness,drive_speed,MM_PER_ROT,umath,pose,path_start,drive_to,robot,sonic,Robot,Path,StallError,PATHS,SEQUENCE,gc,sin,cos,tan,atan2,sqrt,pi,radians,degrees,ceil');
 
 let S;
 function resetState() {
   S = {motors:new Set(), sensors:{}, drive:false, left:'A', right:'B', cm:17.5,
-       timer:false, pixel:false, xbox:false, xboxConnect:false};
+       timer:false, pixel:false, xbox:false, xboxConnect:false, path:false, plan:null, warns:[], mathFns:new Set()};
 }
 resetState();
 
@@ -207,6 +207,8 @@ function generatePybricks(workspace) {
   workspace.getBlocksByType('import_program', false).forEach(b => { libs += libraryCode(b.getFieldValue('PROG'), seen, warns); });
   let body = G.workspaceToCode(workspace);
   body = mpyFix(fixLists(body, workspace));
+  if (S.plan) planWarnings();
+  S.warns.forEach(w => warns.push(w));
   window.__genWarnings = warns;
   const h = [];
   h.push('from pybricks.hubs import PrimeHub');
@@ -215,6 +217,7 @@ function generatePybricks(workspace) {
   h.push('from pybricks.parameters import Axis, Button, Color, Direction, Icon, Port, Side, Stop');
   h.push('from pybricks.robotics import DriveBase');
   h.push('from pybricks.tools import wait, StopWatch');
+  if (S.path) h.push('import umath');
   h.push('', 'hub = PrimeHub()');
   [...S.motors].sort().forEach(p => {
     const rev = (S.drive && p === S.left) ? ', Direction.COUNTERCLOCKWISE' : '';
@@ -227,10 +230,13 @@ function generatePybricks(workspace) {
     h.push('drive = DriveBase(motor_' + S.left + ', motor_' + S.right + ', wheel_diameter=' + (S.cm * 10 / Math.PI).toFixed(1) + ', axle_track=112)');
     h.push('drive_speed = 400  # mm/s');
     h.push('drive.settings(straight_speed=drive_speed, turn_rate=drive_speed)');
+    if (S.path) h.push('drive.use_gyro(True)', PATH_PY);
   }
+  if (S.plan) h.push(...planHeader());
   if (S.xbox && !S.xboxConnect) h.push('xbox = XboxController()  # waits for the controller to connect');
   if (S.pixel) h.push('pixel_brightness = 100');
   if (S.timer) h.push('timer = StopWatch()');
+  if (S.mathFns.size) h.push('', ...mathHeader());
   h.push('', '');
   return h.join('\n') + libs + body.replace(/^\s+/, '');
 }

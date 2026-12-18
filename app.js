@@ -22,6 +22,19 @@ const ws = Blockly.inject('blocklyDiv', {
 });
 
 const $ = (id) => document.getElementById(id);
+
+// Wheel scrolls the canvas, Ctrl/⌘ + wheel (or a trackpad pinch) zooms. Without scrollbars Blockly would zoom on
+// every wheel turn, so plain wheel events are handled here before Blockly sees them. The toolbox scrolls as before.
+$('blocklyDiv').addEventListener('wheel', (e) => {
+  if (e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('.blocklyFlyout'))) return;
+  e.preventDefault(); e.stopPropagation();
+  const k = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? 400 : 1;   // lines / pages -> pixels
+  let dx = e.deltaX * k, dy = e.deltaY * k;
+  if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+  ws.scroll(ws.scrollX - dx, ws.scrollY - dy);
+}, {capture:true, passive:false});
+// Zooming changes the canvas only: the toolbox blocks keep their size
+ws.getFlyout().getFlyoutScale = () => 0.85;
 const btn = (text, key) => ({kind:'button', text, callbackKey:key, callbackkey:key});
 const xmlBlock = (el) => ({kind:'block', blockxml:Blockly.Xml.domToText(el)});
 const lblk = (type, inputs, id) => ({kind:'block', type, inputs, fields:{LIST:{id}}});
@@ -77,15 +90,64 @@ function dynamicItems(kind) {
   return items;
 }
 
+// Toolbox customizing: hidden categories and blocks, kept in this browser for all programs
+const TB_KEY = 'toolboxHidden';
+const itemKey = (it) => it.type + (it.fields || it.extraState ? JSON.stringify([it.fields || null, it.extraState || null]) : '');
+function tbHidden() {
+  try { const h = JSON.parse(localStorage.getItem(TB_KEY)) || {}; return {cats:new Set(h.cats || []), blocks:new Set(h.blocks || [])}; }
+  catch (e) { return {cats:new Set(), blocks:new Set()}; }
+}
+function setTbHidden(h) { try { localStorage.setItem(TB_KEY, JSON.stringify({cats:[...h.cats], blocks:[...h.blocks]})); } catch (e) {} }
+// A category with every block hidden counts as hidden
+function visibleCats() {
+  const h = tbHidden();
+  return CATS.filter(c => !h.cats.has(c.key) && (c.dynamic || c.blocks.some(it => !h.blocks.has(itemKey(it)))));
+}
+// Readable text of a toolbox block, for the customize dialog
+const labelCache = {};
+function blockLabel(it) {
+  const k = itemKey(it);
+  if (labelCache[k]) return labelCache[k];
+  const w = new Blockly.Workspace(), st = Object.assign({}, it);
+  delete st.kind;
+  let t = it.type;
+  try { t = Blockly.serialization.blocks.append(st, w).toString().replace(/\s+/g, ' ').trim() || t; } catch (e) {}
+  w.dispose();
+  return (labelCache[k] = t);
+}
+// The toolbox entry a flyout block came from (same type, same preset fields and extra state)
+function toolboxItemOf(b) {
+  const st = Blockly.serialization.blocks.save(b, {addCoordinates:false, addInputBlocks:false}) || {};
+  const same = CATS.filter(c => c.blocks).flatMap(c => c.blocks).filter(it => it.type === b.type &&
+    Object.keys(it.fields || {}).every(k => String(b.getFieldValue(k)) === String(it.fields[k])));
+  return same.find(it => JSON.stringify(it.extraState || null) === JSON.stringify(st.extraState || null)) || same[0] || null;
+}
+async function customizeToolbox() {
+  const r = await Dialogs.toolboxDialog(CATS, tbHidden(), itemKey, blockLabel);
+  if (!r) return;
+  setTbHidden(r); buildRail(); refreshToolbox(false);
+}
+Blockly.ContextMenuRegistry.registry.register({
+  id:'hideFromToolbox', scopeType:Blockly.ContextMenuRegistry.ScopeType.BLOCK, weight:200,
+  displayText:() => 'Hide this block from the toolbox',
+  preconditionFn:(s) => (s.block && s.block.isInFlyout && toolboxItemOf(s.block)) ? 'enabled' : 'hidden',
+  callback:(s) => {
+    const it = toolboxItemOf(s.block), h = tbHidden();
+    if (!it) return;
+    h.blocks.add(itemKey(it)); setTbHidden(h);
+    setTimeout(() => { buildRail(); refreshToolbox(true); }, 0);
+  }
+});
+
 let blockStarts = {};
 function buildToolbox() {
-  const contents = [];
+  const contents = [], h = tbHidden();
   let n = 0;
   blockStarts = {};
-  CATS.forEach(c => {
+  visibleCats().forEach(c => {
     contents.push({kind:'label', text:c.name});
     blockStarts[c.key] = n;
-    const items = c.dynamic ? dynamicItems(c.dynamic) : c.blocks;
+    const items = c.dynamic ? dynamicItems(c.dynamic) : c.blocks.filter(it => !h.blocks.has(itemKey(it)));
     items.forEach(it => { contents.push(it); if (it.kind === 'block') n++; });
   });
   return {kind:'flyoutToolbox', contents};
@@ -116,19 +178,32 @@ function scrollToCategory(key) {
   fw.scroll(fw.scrollX, off - (y * fw.scale));
 }
 
-// Left rail
+// Left rail: the visible categories, then the Customize button
 const rail = $('rail');
-CATS.forEach((c, i) => {
-  if (c.key === 'pybricks') { const s = document.createElement('div'); s.className = 'rail-sep'; rail.appendChild(s); }
-  const b = document.createElement('button');
-  b.className = 'rail-item'; b.dataset.key = c.key;
-  b.innerHTML = '<span class="dot" style="background:' + COL[c.key] + '"></span><span class="lbl">' + c.name + '</span>';
-  b.onclick = () => {
-    rail.querySelectorAll('.rail-item').forEach(x => x.classList.remove('active'));
-    b.classList.add('active'); scrollToCategory(c.key);
-  };
-  rail.appendChild(b);
-});
+function buildRail() {
+  rail.innerHTML = '';
+  const cats = visibleCats();
+  cats.forEach((c, i) => {
+    if (i && CATS.indexOf(c) >= CATS.findIndex(x => x.key === 'pybricks') && CATS.indexOf(cats[i - 1]) < CATS.findIndex(x => x.key === 'pybricks')) {
+      const s = document.createElement('div'); s.className = 'rail-sep'; rail.appendChild(s);
+    }
+    const b = document.createElement('button');
+    b.className = 'rail-item'; b.dataset.key = c.key;
+    b.innerHTML = '<span class="dot" style="background:' + COL[c.key] + '"></span><span class="lbl">' + c.name + '</span>';
+    b.onclick = () => {
+      rail.querySelectorAll('.rail-item').forEach(x => x.classList.remove('active'));
+      b.classList.add('active'); scrollToCategory(c.key);
+    };
+    rail.appendChild(b);
+  });
+  const s = document.createElement('div'); s.className = 'rail-sep'; rail.appendChild(s);
+  const g = document.createElement('button');
+  g.className = 'rail-item'; g.title = 'Choose which categories and blocks the toolbox shows';
+  g.innerHTML = '<span class="dot gear">⚙</span><span class="lbl">Customize</span>';
+  g.onclick = customizeToolbox;
+  rail.appendChild(g);
+}
+buildRail();
 
 
 refreshToolbox(false);
@@ -255,7 +330,9 @@ function openProject(id) {
   syncImports();
   sig = signature();
   refreshToolbox(false);
+  ws.setScale(Number(AppSettings.get('ed.zoom', '0.85')) || 0.85);
   setView('blocks');
+  if (AppSettings.get('ed.panel', false) && typeof Panel !== 'undefined') Panel.setOpen(true);
 }
 
 function goHome() {
@@ -280,23 +357,103 @@ const safeName = (n) => (n.trim().replace(/[^\w-]+/g, '_') || 'program');
 
 function fmtDate(t) { try { return new Date(t).toLocaleString([], {dateStyle:'medium', timeStyle:'short'}); } catch (e) { return ''; } }
 
+function ago(t) {
+  const s = (Date.now() - t) / 1000, rtf = new Intl.RelativeTimeFormat([], {numeric:'auto'});
+  if (s < 60) return 'just now';
+  const [n, u] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : s < 86400 * 30 ? [s / 86400, 'day'] : [0, ''];
+  return u ? rtf.format(-Math.round(n), u) : fmtDate(t);
+}
+
+// Category of a block type, for the coloured program previews
+const typeCat = {};
+CATS.forEach(c => (c.blocks || []).forEach(it => { typeCat[it.type] = c.key; }));
+function catOf(t) {
+  if (typeCat[t]) return typeCat[t];
+  if (/^list_/.test(t)) return 'lists';
+  if (/^variables_/.test(t)) return 'variables';
+  if (/^(procedures_|lib_call|import_program)/.test(t)) return 'myblocks';
+  if (/^controls_/.test(t)) return 'control';
+  if (/^(math_|logic_|text)/.test(t)) return 'operators';
+  return null;
+}
+// Preview of a program: its main stack as coloured bars, or its first lines of Python. Cached until it is edited.
+const infoCache = new Map();
+function programInfo(m) {
+  const hit = infoCache.get(m.id);
+  if (hit && hit.modified === m.modified) return hit;
+  const p = Projects.get(m.id), info = {modified:m.modified, rows:[], lines:[], count:0, cats:[]};
+  if (p && p.kind === 'py') {
+    const code = p.code || '';
+    info.lines = code.split('\n').filter(l => l.trim()).slice(0, 9);
+    info.count = code.split('\n').length;
+  } else if (p && p.workspace) {
+    const w = new Blockly.Workspace();
+    Blockly.Events.disable();
+    try {
+      Blockly.serialization.workspaces.load(p.workspace, w);
+      const all = w.getAllBlocks(false).filter(b => !b.isShadow()), used = new Set(all.map(b => catOf(b.type)));
+      info.count = all.length;
+      info.cats = Object.keys(COL).filter(k => used.has(k));
+      const tops = w.getTopBlocks(true), main = tops.find(b => b.type === 'program_start') || tops[0];
+      if (main) main.getDescendants(true).forEach(b => {
+        if (info.rows.length >= 9 || b.isShadow() || b.outputConnection) return;
+        let d = 0;
+        for (let q = b.getSurroundParent(); q; q = q.getSurroundParent()) d++;
+        info.rows.push({col:COL[catOf(b.type)] || '#b9b9b9', d:Math.min(d, 4), len:b.toString().length, hat:!b.previousConnection});
+      });
+    } catch (e) {}
+    Blockly.Events.enable();
+    w.dispose();
+  }
+  infoCache.set(m.id, info);
+  return info;
+}
+
 function renderHome() {
-  const box = $('homeList');
+  const box = $('homeList'), q = $('homeSearch').value.trim().toLowerCase(), team = String(AppSettings.get('home.team', '')).trim();
+  $('homeTitle').textContent = team || 'My programs';
+  box.className = AppSettings.get('home.layout', 'cards');
   box.innerHTML = '';
-  const list = Projects.list().sort((a, b) => b.modified - a.modified);
-  if (!list.length) { box.innerHTML = '<div class="home-empty">No programs yet. Create one or import a .py file.</div>'; return; }
+  const all = Projects.list(), nb = all.filter(m => m.kind === 'blocks').length;
+  $('homeStats').textContent = all.length ? all.length + (all.length === 1 ? ' program' : ' programs') +
+    ' · ' + nb + ' blocks · ' + (all.length - nb) + ' Python' : '';
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, {numeric:true});
+  const list = all.filter(m => !q || m.name.toLowerCase().includes(q))
+    .sort(AppSettings.get('home.sort', 'recent') === 'name' ? byName : (a, b) => b.modified - a.modified);
+  if (!list.length) {
+    const e = document.createElement('div'); e.className = 'home-empty';
+    e.innerHTML = '<div class="empty-art"><i></i><i></i><i></i></div><b></b><span></span>';
+    e.querySelector('b').textContent = all.length ? 'Nothing matches “' + q + '”' : 'No programs yet';
+    e.querySelector('span').textContent = all.length ? 'Try another name.' : 'Make one with “+ New program”, or import a .py file or a backup.';
+    box.appendChild(e);
+    return;
+  }
+  const previews = AppSettings.get('home.thumbs', true);
   list.forEach(m => {
+    const info = programInfo(m), py = m.kind === 'py';
     const row = document.createElement('div'); row.className = 'prog-row';
-    row.innerHTML = '<div class="prog-ico ' + m.kind + '">' + (m.kind === 'py' ? 'PY' : '\u25A6') + '</div>' +
-      '<div class="prog-main"><div class="prog-name"></div><div class="prog-meta"></div></div>' +
-      '<button class="prog-menu-btn" title="More">\u22EE</button>';
+    row.innerHTML = '<div class="prog-thumb"></div><div class="prog-body"><div class="prog-ico ' + m.kind + '">' + (py ? 'PY' : '\u25A6') + '</div>' +
+      '<div class="prog-main"><div class="prog-name"></div><div class="prog-meta"></div><div class="prog-cats"></div></div>' +
+      '<button class="prog-menu-btn" title="More">\u22EE</button></div>';
+    const th = row.querySelector('.prog-thumb');
+    if (!previews) th.remove();
+    else if (py) { const pre = document.createElement('pre'); pre.innerHTML = PyHighlight.html(info.lines.join('\n') || '# empty'); th.appendChild(pre); }
+    else info.rows.forEach(r => {
+      const s = document.createElement('i'); if (r.hat) s.className = 'hat';
+      s.style.cssText = 'background:' + r.col + ';margin-left:' + (r.d * 12) + 'px;width:' + Math.min(80, 24 + r.len * 1.4) + '%';
+      th.appendChild(s);
+    });
     row.querySelector('.prog-name').textContent = m.name;
-    row.querySelector('.prog-meta').textContent = (m.kind === 'py' ? 'Python' : 'Blocks') + ' \u00B7 edited ' + fmtDate(m.modified);
+    const meta = row.querySelector('.prog-meta');
+    meta.textContent = (py ? 'Python' : 'Blocks') + (info.count ? ' · ' + info.count + (py ? ' lines' : ' blocks') : '') + ' \u00B7 edited ' + ago(m.modified);
+    meta.title = fmtDate(m.modified);
+    info.cats.forEach(k => { const d = document.createElement('span'); d.style.background = COL[k]; d.title = k; row.querySelector('.prog-cats').appendChild(d); });
     row.onclick = () => openProject(m.id);
     row.querySelector('.prog-menu-btn').onclick = (e) => { e.stopPropagation(); showMenu(row, m); };
     box.appendChild(row);
   });
 }
+$('homeSearch').addEventListener('input', renderHome);
 
 function showMenu(row, m) {
   document.querySelectorAll('.prog-menu').forEach(x => x.remove());
@@ -362,20 +519,46 @@ $('importFile').onchange = async (e) => {
 $('projectName').addEventListener('input', () => {
   title(); if (cur) { cur.name = $('projectName').value || 'Untitled'; scheduleSave(); }
 });
-$('pyText').addEventListener('input', scheduleSave);
-$('pyText').addEventListener('keydown', (e) => {
-  if (e.key === 'Tab') {
-    e.preventDefault();
-    const t = e.target, s = t.selectionStart;
-    t.value = t.value.slice(0, s) + '    ' + t.value.slice(t.selectionEnd);
-    t.selectionStart = t.selectionEnd = s + 4;
-    scheduleSave();
-  }
+$('pyText').addEventListener('input', scheduleSave);   // Tab, indent and comment keys: codeedit.js
+
+const SETTINGS = [
+  {title:'Home page', items:[
+    {key:'home.team', label:'Team name (the home page title)', text:true, def:'', placeholder:'e.g. Team 12345 Brick Wizards'},
+    {key:'home.layout', label:'Show programs as', def:'cards', options:[['cards', 'Cards'], ['list', 'List']]},
+    {key:'home.sort', label:'Sort programs by', def:'recent', options:[['recent', 'Last edited'], ['name', 'Name']]},
+    ['home.thumbs', 'Show a preview of each program', true],
+    ['home.openLast', 'Open the last edited program when the app starts']]},
+  {title:'Block editor', items:[
+    ['ed.grid', 'Show the grid', true],
+    ['ed.snap', 'Snap blocks to the grid', true],
+    {key:'ed.zoom', label:'Zoom when a program opens', def:'0.85',
+      options:[['0.6', '60%'], ['0.7', '70%'], ['0.85', '85%'], ['1', '100%'], ['1.2', '120%'], ['1.4', '140%']]},
+    ['ed.panel', 'Open the Python panel with every program']]},
+  {title:'Hub', items:[['run.clear', 'Clear the console each time a program runs']]},
+  {title:'Math formula block', items:FormulaEditor.SET}
+];
+function applyEditorSettings() {
+  document.body.classList.toggle('no-grid', !AppSettings.get('ed.grid', true));
+  const g = ws.getGrid();
+  if (g) g.setSnapToGrid(AppSettings.get('ed.snap', true));
+}
+applyEditorSettings();
+AppSettings.onChange((k) => {
+  if (/^ed\./.test(k)) applyEditorSettings();
+  if (/^home\./.test(k)) renderHome();
 });
+
+$('settingsBtn').onclick = async () => {
+  const v = await Dialogs.settingsDialog(SETTINGS,
+    [{label:'Customize the toolbox…', value:'toolbox'}]);
+  if (v === 'toolbox') customizeToolbox();
+};
 
 $('zoomIn').onclick = () => ws.zoomCenter(1);
 $('zoomOut').onclick = () => ws.zoomCenter(-1);
 $('fitBtn').onclick = () => ws.scrollCenter();
+// Line the stacks up in a column (one undo step)
+$('tidyBtn').onclick = () => { Blockly.Events.setGroup(true); try { ws.cleanUp(); } finally { Blockly.Events.setGroup(false); } ws.scrollCenter(); };
 $('undoBtn').onclick = () => ws.undo(false);
 $('redoBtn').onclick = () => ws.undo(true);
 $('exampleBtn').onclick = async () => {
@@ -390,7 +573,7 @@ function showCode() {
   if (!cur || cur.kind !== 'blocks') return;
   lastCode = generatePybricks(ws);
   (window.__genWarnings || []).forEach(w => conLog('Warning: ' + w + '\n', 'err'));
-  $('codeOut').textContent = lastCode;
+  $('codeOut').innerHTML = PyHighlight.html(lastCode);
   $('modal').hidden = false;
 }
 const closeModal = () => $('modal').hidden = true;
@@ -409,6 +592,11 @@ function conLog(text, cls) {
 $('conClear').onclick = () => { $('conOut').textContent = ''; };
 $('conClose').onclick = () => { $('console').hidden = true; };
 
+// Explain errors the hub prints while running (OSError ENODEV, ZeroDivisionError, ...) with the line of code
+let lastRunCode = '', lastRunPy = false;
+const markPy = (d) => { if (lastRunPy && d.line && $('pyText').editor) $('pyText').editor.mark(d.line, d.msg, d.hint); };
+const hubWatch = Diagnose.watcher(() => lastRunCode, (d, src) => { conLog(Diagnose.format(d, src), 'err'); markPy(d); });
+
 const hubLink = new HubLink({
   onState: (h) => {
     $('connectBtn').classList.toggle('on', h.connected);
@@ -418,7 +606,7 @@ const hubLink = new HubLink({
     $('conState').textContent = h.connected ? ' connected' + (h.fw ? ' \u00B7 fw ' + h.fw : '') : '';
     conLog(h.connected ? 'Connected to ' + h.name + (h.fw ? ' (firmware ' + h.fw + ')' : '') + '\n' : 'Disconnected\n', 'sys');
   },
-  onOutput: (t) => conLog(t),
+  onOutput: (t) => { conLog(t); hubWatch(t); },
   onRunning: (r) => conLog(r ? '[program started]\n' : '[program finished]\n', 'sys')
 });
 
@@ -431,15 +619,25 @@ $('connectBtn').onclick = async () => {
 $('playBtn').onclick = async () => {
   if (!hubLink.connected) return;
   $('playBtn').disabled = true;
+  let code = '';
   try {
-    let code;
     if (cur && cur.kind === 'py') code = $('pyText').value;
     else { code = generatePybricks(ws); (window.__genWarnings || []).forEach(w => conLog('Warning: ' + w + '\n', 'err')); }
+    lastRunCode = code; lastRunPy = !!(cur && cur.kind === 'py');
+    if (AppSettings.get('run.clear', false)) $('conOut').textContent = '';
     conLog('Compiling...\n', 'sys');
     const mpy = await compilePy(code);
     conLog('Uploading ' + mpy.length + ' bytes...\n', 'sys');
     await hubLink.downloadAndRun(mpy);
-  } catch (e) { conLog(e.message + '\n', 'err'); }
+  } catch (e) {
+    // Compiler errors: what, where (with the line of code) and how to fix it, plus the compiler's own words
+    if (/^Compile error/.test(e.message)) {
+      const d = Diagnose.explainCompile(e.message, code);
+      conLog('The program could not be compiled.\n' + Diagnose.format(d, code), 'err');
+      if (d.raw) conLog('  (compiler: ' + d.raw + ')\n', 'sys');
+      markPy(d);
+    } else conLog(e.message + '\n', 'err');
+  }
   $('playBtn').disabled = !hubLink.connected;
 };
 $('stopBtn').onclick = async () => {
@@ -458,6 +656,10 @@ $('downloadBtn').onclick = () => {
 // ---------------- start: main menu ----------------
 renderHome();
 setView('home');
+if (AppSettings.get('home.openLast', false)) {
+  const last = Projects.list().sort((a, b) => b.modified - a.modified)[0];
+  if (last) openProject(last.id);
+}
 
 // ---------------- autosave folder ----------------
 function folderUI(f) {

@@ -72,3 +72,14 @@ const Projects = (() => {
 
   return api;
 })();
+
+// App settings (Settings menu), kept in this browser. onChange listeners run when a setting changes.
+const AppSettings = (() => {
+  const KEY = 'appSettings', listeners = [];
+  const all = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  return {
+    get(k, d) { const v = all()[k]; return v === undefined ? d : v; },
+    set(k, v) { const a = all(); a[k] = v; try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} listeners.forEach(f => f(k, v)); },
+    onChange(f) { listeners.push(f); }
+  };
+})();

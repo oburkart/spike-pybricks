@@ -10,10 +10,11 @@
 <body>
 <header id="topbar">
   <button id="homeBtn" class="icon-btn" title="Home">&#8962;</button>
-  <div id="tab"><input id="projectName" value="run motor 1% speeed" spellcheck="false"><button id="tabClose" class="icon-btn">&times;</button></div>
+  <div id="tab"><input id="projectName" value="" spellcheck="false"><button id="tabClose" class="icon-btn">&times;</button></div>
   <button id="exampleBtn" class="pill">Example: Xbox tank drive</button>
   <button id="exportsBtn" class="pill" title="Choose what other programs can import">Public items…</button>
   <span id="fsState"></span>
+  <button id="settingsBtn" class="pill" title="Settings">&#9881; Settings</button>
   <button id="newBtn" class="icon-btn plus" title="New program">+</button>
 </header>
 <main id="app">
@@ -26,6 +27,7 @@
     <button id="connectBtn" title="Connect hub"><span class="phone"></span><span id="connectLabel">Connect</span></button>
     <div id="bottomLeft">
       <button id="fitBtn" title="Center">&#10530;</button>
+      <button id="tidyBtn" title="Tidy up: line up the block stacks">&#9776;</button>
       <button id="zoomOut" title="Zoom out">&#8854;</button>
       <button id="zoomIn" title="Zoom in">&#8853;</button>
       <span class="sep"></span>
@@ -56,10 +58,25 @@
     </div>
   </aside>
   <section id="home">
-    <div class="home-head"><h1>My programs</h1><span class="grow"></span>
+    <!-- Optional pictures: img/hero.jpg (banner background) and img/logo.png (team logo) -->
+    <div class="home-hero">
+      <img class="hero-logo" src="img/logo.png" alt="" onerror="this.remove()">
+      <div class="hero-text">
+        <div class="hero-kicker">SPIKE&trade; Prime &middot; Pybricks</div>
+        <h1 id="homeTitle">My programs</h1>
+        <p id="homeSub">Build with blocks, run it on the hub.</p>
+      </div>
+      <div class="hero-actions">
+        <button id="homeNew" class="hero-btn primary">+ New program</button>
+        <button id="homeImport" class="hero-btn">Import .py / .json</button>
+      </div>
+    </div>
+    <div class="home-tools">
+      <input id="homeSearch" type="search" placeholder="Search programs" spellcheck="false">
+      <div id="homeStats"></div>
+      <span class="grow"></span>
       <button id="folderBtn" class="pill" title="Save every program into a folder on this computer">Choose autosave folder…</button>
-      <button id="homeImport" class="pill">Import .py / .json</button>
-      <button id="homeNew" class="pill primary">+ New program</button></div>
+    </div>
     <div id="homeList"></div>
     <input type="file" id="importFile" accept=".py,.json" hidden>
   </section>
@@ -94,9 +111,14 @@
 <script src="dialogs.js"></script>
 <script src="blocks.js"></script>
 <script src="generator.js"></script>
+<script src="path.js"></script>
+<script src="mathexpr.js"></script>
 <script src="toolbox.js"></script>
+<script src="diagnose.js"></script>
+<script src="codeedit.js"></script>
 <script src="pyparse.js"></script>
 <script src="app.js"></script>
 <script src="panel.js"></script>
+<script src="multiselect.js"></script>
 </body>
 </html>

@@ -250,6 +250,66 @@ const Dialogs = (() => {
     });
   }
 
+  // ---------- customize the toolbox: hide categories or single blocks ----------
+  // hidden: {cats:Set of category keys, blocks:Set of block keys}; keyOf(item) and label(item) come from app.js
+  function toolboxDialog(cats, hidden, keyOf, label) {
+    return new Promise((resolve) => {
+      const rows = cats.map((c, i) => '<div class="tb-cat"><label class="pick-row"><input type="checkbox" data-c="' + i + '"' +
+        (hidden.cats.has(c.key) ? '' : ' checked') + '><b>' + esc(c.name) + '</b></label>' +
+        (c.blocks ? '<details><summary>' + c.blocks.length + ' blocks</summary>' + c.blocks.map((it, j) =>
+          '<label class="pick-row tb-blk"><input type="checkbox" data-c="' + i + '" data-b="' + j + '"' +
+          (hidden.blocks.has(keyOf(it)) ? '' : ' checked') + '><span>' + esc(label(it)) + '</span></label>').join('') + '</details>' : '') +
+        '</div>').join('');
+      const c = open('<div class="dlg-title">Customize the toolbox</div><button class="dlg-x" data-act="x">✕</button>' +
+        '<div class="dlg-body"><div class="dlg-msg">Untick what you don\'t use. Blocks already in your programs keep working. ' +
+        'You can also right-click a block in the toolbox to hide it.</div><div class="pick-list tb-list">' + rows + '</div></div>' +
+        '<div class="dlg-foot"><button data-act="cancel">CANCEL</button><span class="vsep"></span><button data-act="all">SHOW ALL</button>' +
+        '<span class="vsep"></span><button data-act="save">SAVE</button></div>');
+      c.addEventListener('click', (e) => {
+        const a = e.target.dataset && e.target.dataset.act;
+        if (a === 'x' || a === 'cancel') { close(); resolve(null); }
+        if (a === 'all') c.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = true; });
+        if (a === 'save') {
+          const out = {cats:new Set(), blocks:new Set()};
+          c.querySelectorAll('input[type=checkbox]').forEach(cb => {
+            if (cb.checked) return;
+            const cat = cats[Number(cb.dataset.c)];
+            if (cb.dataset.b === undefined) out.cats.add(cat.key); else out.blocks.add(keyOf(cat.blocks[Number(cb.dataset.b)]));
+          });
+          close(); resolve(out);
+        }
+      });
+    });
+  }
+
+  // ---------- settings menu: switches apply at once (AppSettings); actions close it and return their value ----------
+  // Items: [key, label, default] = switch (default off), {key, label, options:[[value, label]], def} = dropdown,
+  // {key, label, text:true, def, placeholder} = text box
+  function settingRow(it) {
+    const o = Array.isArray(it) ? {key:it[0], label:it[1], def:!!it[2]} : it, k = esc(o.key), v = AppSettings.get(o.key, o.def);
+    if (o.options) return '<label class="pick-row set-row"><span>' + esc(o.label) + '</span><select data-s="' + k + '">' +
+      o.options.map(([ov, ol]) => '<option value="' + esc(ov) + '"' + (String(v) === String(ov) ? ' selected' : '') + '>' + esc(ol) + '</option>').join('') + '</select></label>';
+    if (o.text) return '<label class="pick-row set-row"><span>' + esc(o.label) + '</span><input type="text" data-s="' + k + '" value="' +
+      esc(v || '') + '" placeholder="' + esc(o.placeholder || '') + '" spellcheck="false"></label>';
+    return '<label class="pick-row"><input type="checkbox" data-s="' + k + '"' + (v ? ' checked' : '') + '><span>' + esc(o.label) + '</span></label>';
+  }
+  function settingsDialog(groups, actions) {
+    return new Promise((resolve) => {
+      const c = open('<div class="dlg-title">Settings</div><button class="dlg-x" data-act="x">✕</button><div class="dlg-body set-body">' +
+        groups.map(g => '<div class="set-title">' + esc(g.title) + '</div><div class="pick-list">' + g.items.map(settingRow).join('') + '</div>').join('') +
+        (actions.length ? '<div class="set-title">More</div><div class="choice-list">' + actions.map(a => '<button data-v="' + esc(a.value) + '">' + esc(a.label) + '</button>').join('') + '</div>' : '') +
+        '</div><div class="dlg-foot"><button data-act="x">CLOSE</button></div>');
+      const save = (e) => { const t = e.target, k = t.dataset && t.dataset.s; if (k) AppSettings.set(k, t.type === 'checkbox' ? t.checked : t.value); };
+      c.addEventListener('change', save);
+      c.addEventListener('input', (e) => { if (e.target.type === 'text') save(e); });
+      c.addEventListener('click', (e) => {
+        if (e.target.dataset && e.target.dataset.act === 'x') { close(); resolve(null); return; }
+        const v = e.target.closest && e.target.closest('[data-v]');
+        if (v) { close(); resolve(v.dataset.v); }
+      });
+    });
+  }
+
   // ---------- choose one of several actions ----------
   function choice(title, message, options) {
     return new Promise((resolve) => {
@@ -264,5 +324,5 @@ const Dialogs = (() => {
     });
   }
 
-  return {askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, choice};
+  return {askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, toolboxDialog, settingsDialog, choice};
 })();

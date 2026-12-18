@@ -1,0 +1,7 @@
+# Screenshots dropped into the folder
+Screenshot*.png
+
+# Windows / macOS folder clutter
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -193,7 +193,72 @@ const PyBlocks = (() => {
   const attrOf = (a, obj) => (a.t === 'attr' && isName(a.o, obj)) ? a.n : null;
 
   // ---------------- expressions -> reporter blocks ----------------
+  // Anything using the math library becomes one "math formula" block, written back as a formula
+  const shimOf = (n) => { const m = /^math_([a-z0-9]+)$/.exec(n); return m && typeof MathExpr !== 'undefined' && MathExpr.SHIMS[m[1]] ? m[1] : null; };
+  function hasMath(a) {
+    if (!a || typeof a !== 'object') return false;
+    if (a.t === 'attr' && isName(a.o, 'math')) return true;
+    if (a.t === 'name' && shimOf(a.v)) return true;
+    return ['l', 'r', 'e', 'f', 'o', 'i', 'body', 'test', 'orelse'].some(k => hasMath(a[k])) ||
+      (a.args || a.items || []).some(hasMath) || Object.values(a.kw || {}).some(hasMath);
+  }
+  const PREC = {'or':1, 'and':2, 'in':4, 'not in':4, '==':4, '!=':4, '<':4, '<=':4, '>':4, '>=':4, '+':5, '-':5, '*':6, '/':6, '//':6, '%':6, '**':8};
+  const prec = (a) => a.t === 'bin' ? PREC[a.op] : a.t === 'un' ? (a.op === 'not' ? 3 : 7) : a.t === 'ifexp' ? 0 : 9;
+  const sub = (a, need) => prec(a) < need ? '(' + unparse(a) + ')' : unparse(a);
+  function unparse(a) {
+    switch (a.t) {
+      case 'num': return String(a.v);
+      case 'str': return JSON.stringify(a.v);
+      case 'bool': return a.v ? 'True' : 'False';
+      case 'none': return 'None';
+      case 'name': return shimOf(a.v) || a.v;
+      case 'attr': return isName(a.o, 'math') ? a.n : sub(a.o, 9) + '.' + a.n;
+      case 'un': return a.op === 'not' ? 'not ' + sub(a.e, 3) : '-' + sub(a.e, 7);
+      case 'bin': { const p = PREC[a.op]; return sub(a.l, a.op === '**' ? p + 1 : p) + ' ' + a.op + ' ' + sub(a.r, a.op === '**' ? p : p + 1); }
+      case 'call': return sub(a.f, 9) + '(' + a.args.map(unparse).concat(Object.keys(a.kw).map(k => k + '=' + unparse(a.kw[k]))).join(', ') + ')';
+      case 'idx': return sub(a.o, 9) + '[' + (a.i.t === 'slice' ? ':' : unparse(a.i)) + ']';
+      case 'list': return '[' + a.items.map(unparse).join(', ') + ']';
+      case 'tuple': return '(' + a.items.map(unparse).join(', ') + (a.items.length === 1 ? ',' : '') + ')';
+      case 'ifexp': return sub(a.body, 1) + ' if ' + sub(a.test, 1) + ' else ' + unparse(a.orelse);
+    }
+    return '';
+  }
+  // Math formula block: variables stay names (created with the program), other non-math parts become slots
+  const MATH_CALLS = new Set(['abs', 'round', 'min', 'max', 'int', 'float', 'sum']);
+  function mathBlock(a, c) {
+    const names = new Set(), slots = [], inputs = {};
+    (function walk(x) { if (x && typeof x === 'object') { if (x.t === 'name') names.add(x.v); Object.values(x).forEach(v => Array.isArray(v) ? v.forEach(walk) : walk(v)); } })(a);
+    const slot = (node) => {
+      let n = 'a';
+      for (let i = 0; names.has(n) || slots.includes(n); i++) n = i < 25 ? String.fromCharCode(98 + i) : 's' + i;
+      slots.push(n); inputs['S_' + n] = exprBlock(node, c);
+      return {t:'name', v:n};
+    };
+    const conv = (x) => {
+      switch (x.t) {
+        case 'num': case 'bool': case 'none': return x;
+        case 'name': if (!shimOf(x.v) && c.mathVars) c.mathVars.add(x.v); return x;
+        case 'attr': return isName(x.o, 'math') ? x : slot(x);
+        case 'call': {
+          const f = x.f;
+          if (!((f.t === 'attr' && isName(f.o, 'math')) || (f.t === 'name' && (shimOf(f.v) || MATH_CALLS.has(f.v))))) return slot(x);
+          const kw = {};
+          Object.keys(x.kw).forEach(k => { kw[k] = conv(x.kw[k]); });
+          return Object.assign({}, x, {args:x.args.map(conv), kw});
+        }
+        case 'un': return Object.assign({}, x, {e:conv(x.e)});
+        case 'bin': return Object.assign({}, x, {l:conv(x.l), r:conv(x.r)});
+        case 'ifexp': return Object.assign({}, x, {body:conv(x.body), test:conv(x.test), orelse:conv(x.orelse)});
+        case 'list': case 'tuple': return Object.assign({}, x, {items:x.items.map(conv)});
+        case 'idx': return x.o.t === 'name' ? Object.assign({}, x, {o:conv(x.o), i:x.i.t === 'slice' ? x.i : conv(x.i)}) : slot(x);
+      }
+      return slot(x);
+    };
+    const text = unparse(conv(a));
+    return B('math_expr', {EXPR:text}, slots.length ? inputs : null, slots.length ? {extraState:{slots}} : null);
+  }
   function exprBlock(a, c) {
+    if (a.t !== 'name' && hasMath(a)) return mathBlock(a, c);
     switch (a.t) {
       case 'num': return N(a.v);
       case 'str': return T(a.v);
@@ -304,6 +369,14 @@ const PyBlocks = (() => {
       }
     }
     switch (d) {
+      case '__path_plan__': { const p = ar[0] && plans[ar[0].v]; if (p) return [B('path_plan', {PLAN:JSON.stringify(p)})]; break; }
+      case 'path_start':
+        if (ar.length === 3 && ar.every(a => isNum(a))) return [B('path_start', {X:ar[0].v, Y:ar[1].v, H:ar[2].v})];
+        break;
+      case 'drive_to':
+        if (isNum(ar[0]) && isNum(ar[1]))
+          return [B('path_drive', {PATH:JSON.stringify({pts:[[ar[0].v, ar[1].v]], rev:!!(ar[2] && ar[2].t === 'bool' && ar[2].v)})})];
+        break;
       case 'drive.straight': { const s = splitSign(ar[0]); return [moveBlock(s.neg ? 'B' : 'F', s.e, c)]; }
       case 'drive.turn': {
         const s = splitSign(ar[0]); const e = s.e;
@@ -571,11 +644,42 @@ const PyBlocks = (() => {
   }
 
   const wrap = (fn) => { try { return fn(); } catch (e) { if (e instanceof PyErr) return {ok:false, error:e.message, line:e.line}; throw e; } };
+  // Path plotter code (see path.js): the header region is blanked out, each "path plan" region becomes
+  // __path_plan__(n), which callStmt turns back into the block. Line numbers stay the same.
+  let plans = [];
+  function stripPlans(text) {
+    const L = text.split('\n'), blank = (a, b) => { for (let m = a; m <= b && m < L.length; m++) L[m] = ''; };
+    let head = {planner:'', header:''};
+    plans = [];
+    for (let i = 0; i < L.length; i++) {
+      const t = L[i].trim();
+      if (t === MATH_BEGIN) {                     // math formula helpers: generated, skip them
+        let j = i; while (j < L.length && L[j].trim() !== MATH_END) j++;
+        blank(i, j); i = j;
+      } else if (t === PLAN_BEGIN) {
+        let j = i; while (j < L.length && L[j].trim() !== PLAN_END) j++;
+        const s = L.slice(i + 1, j);
+        let k = s.findIndex(l => l.trim() === PLAN_SETUP); if (k < 0) k = s.length;
+        head = {planner:s.slice(0, k).join('\n'), header:s.slice(k + 1).join('\n')};
+        blank(i, j); i = j;
+      } else if (t.startsWith(PLAN_OPEN)) {
+        const ind = L[i].match(/^\s*/)[0];
+        let j = i; while (j < L.length && L[j].trim() !== PLAN_CLOSE) j++;
+        let state = null;
+        try { state = JSON.parse(t.slice(PLAN_OPEN.length, t.lastIndexOf(' ----'))); } catch (e) {}
+        plans.push({state, body:L.slice(i + 1, j).map(l => l.startsWith(ind) ? l.slice(ind.length) : l).join('\n').trim()});
+        blank(i, j); L[i] = ind + '__path_plan__(' + (plans.length - 1) + ')'; i = j;
+      }
+    }
+    plans.forEach(p => Object.assign(p, head));
+    return L.join('\n');
+  }
 
   // Whole program -> workspace state
   function fromProgram(text) {
+    text = stripPlans(text);
     return wrap(() => {
-      const c = {lists:new Set(), procs:new Map(), line:0, text:''};
+      const c = {lists:new Set(), procs:new Map(), line:0, text:'', mathVars:new Set()};
       const tree = buildTree(text); prepass(text, c);
       const st = {zone:true, pre:[]}, stack = [], defs = [];
       tree.forEach(n => {
@@ -590,14 +694,17 @@ const PyBlocks = (() => {
       const top = [hat];
       defs.forEach((d, i) => { d.x = 60; d.y = 360 + i * 200; top.push(d); });
       const state = {blocks:{languageVersion:0, blocks:top}};
+      // Variables only named inside math formulas still have to exist
+      if (c.mathVars.size) state.variables = [...c.mathVars].map(n => ({name:n, id:uid(), type:c.lists.has(n) ? 'List' : ''}));
       return {ok:true, state, count:countBlocks(top) - 1};
     });
   }
 
   // Small piece of Python -> a stack of blocks (or one reporter / procedure definition)
   function snippet(text) {
+    text = stripPlans(text);
     return wrap(() => {
-      const c = {lists:new Set(), procs:new Map(), line:0, text:''};
+      const c = {lists:new Set(), procs:new Map(), line:0, text:'', mathVars:new Set()};
       const tree = buildTree(text); prepass(text, c);
       const stack = [], defs = []; let reporter = null;
       tree.forEach(n => {

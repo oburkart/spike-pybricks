@@ -13,6 +13,7 @@ const CATS = [
     blk('move_for',{VAL:num(10)}), blk('move_start'),
     blk('move_steer_for',{STEER:num(30),VAL:num(10)}), blk('move_steer_start',{STEER:num(30)}),
     blk('move_stop'), blk('move_set_speed',{SPD:num(50)}), blk('move_set_motors'), blk('move_set_cm',{CM:num(17.5)})]},
+  {key:'paths', name:'Paths', blocks:[blk('path_plan')]},
   {key:'light', name:'Light', blocks:[
     blk('light_icon_for',{SEC:num(2)}), blk('light_icon'), blk('light_write',{TEXT:txt('Hello')}),
     blk('light_off'), blk('light_brightness',{B:num(75)}), blk('light_pixel',{X:num(1),Y:num(1)}),
@@ -42,7 +43,7 @@ const CATS = [
     blk('logic_operation'), blk('logic_negate'), blk('logic_boolean'),
     blk('math_modulo',{DIVIDEND:num(10),DIVISOR:num(3)}),
     blk('math_round',{NUM:num(3.5)}), blk('math_single',{NUM:num(9)}),
-    blk('text_join'), blk('text_length',{VALUE:txt('Hello')})]},
+    blk('text_join'), blk('text_length',{VALUE:txt('Hello')}), blk('math_expr')]},
   {key:'variables', name:'Variables', dynamic:'VARIABLE'},
   {key:'myblocks', name:'My Blocks', dynamic:'PROCEDURE'},
   {key:'pybricks', name:'Pybricks', blocks:[

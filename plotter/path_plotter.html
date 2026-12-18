@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Spike Path Plotter</title>
+<style>
+body{margin:0;font:13px system-ui,sans-serif;background:#1b1d22;color:#ddd;display:flex;height:100vh}
+#left{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+#side{width:400px;overflow:auto;padding:10px;background:#24272e;box-sizing:border-box}
+canvas{background:#111;border:1px solid #444}#cv{cursor:crosshair}
+label{display:inline-block;margin:2px 6px 2px 0}
+input,select,textarea,button{background:#1b1d22;color:#ddd;border:1px solid #555;border-radius:3px;padding:2px 4px;font:inherit}
+input[type=number]{width:62px}input[type=text]{width:110px}
+button{cursor:pointer}button:hover{background:#333}
+textarea{width:100%;height:200px;box-sizing:border-box;font:11px monospace}
+.path{padding:3px;border:1px solid #444;margin:3px 0;cursor:pointer}.path.sel{border-color:#8cf;background:#2c3440}
+#warn{color:#fa6;min-height:1em;margin-bottom:6px}
+#bar{margin:6px;display:flex;gap:6px;align-items:center}
+details.sec{border:1px solid #444;margin:0 0 8px;border-radius:4px;padding:4px 6px}summary{cursor:pointer;color:#8cf;padding:2px 0}
+.hint{color:#888;margin:3px 0}#tabs{display:flex;gap:2px;margin-bottom:8px}#tabs button{flex:1;padding:4px 2px}#tabs button.on{background:#2c3440;border-color:#8cf}
+label.hit{outline:1px solid #fa6;background:#3a3020}
+#cal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;z-index:9;gap:8px}#cc{cursor:move}
+</style></head><body>
+<div id="left"><div id="bar"><button id="undo">Undo</button><button id="redo">Redo</button><span id="info"></span><span id="as" class="hint"></span></div><canvas id="cv" width="820" height="640"></canvas></div>
+<div id="side">
+<input type="text" id="q" placeholder="Search settings..." style="width:100%;box-sizing:border-box;margin-bottom:6px">
+<div id="tabs"><button data-t="setup">Setup</button><button data-t="paths">Paths</button><button data-t="obs">Obstacles</button><button data-t="sim">Simulate</button><button data-t="export">Export</button></div>
+<div id="warn"></div>
+
+<details class="sec" data-tab="setup" open><summary>Field and image</summary>
+<select id="field" data-save><option value="610,610">Test square 24 in (610 mm)</option><option value="2362,1143">FLL mat (2362 x 1143 mm)</option><option value="custom">Custom size (measure your surface)</option></select>
+<div><label>Custom width mm <input type="number" id="fw" value="1700" data-save></label><label>height mm <input type="number" id="fh" value="1000" data-save></label></div>
+<div class="hint">Measure the real playing surface edge to edge. Paths that leave it are flagged in red text at the top of the sidebar.</div>
+<div style="margin-top:4px"><input type="file" id="bg" accept="image/*"></div>
+<button id="fit">Fit image to field</button> <button id="clearbg">Clear image</button></details>
+<details class="sec" data-tab="setup" open><summary>Start pose</summary>
+<div class="hint">mm and degrees. 0 deg = +x, counterclockwise positive.</div>
+<label>x <input type="number" id="sx" value="100" data-save></label><label>y <input type="number" id="sy" value="100" data-save></label><label>heading <input type="number" id="sh" value="0" data-save></label></details>
+<details class="sec" data-tab="setup" open><summary>End position</summary>
+<label><input type="checkbox" id="eon" data-save> Show end position</label>
+<div class="hint">Drag the green robot or its heading handle. With this on, the automatic final route (obstacle-aware) goes to this pose instead of the start, and finishes facing this heading.</div>
+<label>x <input type="number" id="ex" value="500" data-save></label><label>y <input type="number" id="ey" value="500" data-save></label><label>heading <input type="number" id="eh" value="90" data-save></label></details>
+<details class="sec" data-tab="setup"><summary>Drivetrain and ports</summary>
+<label>Left port <select id="lp" data-save></select></label><label>Left direction <select id="ld" data-save></select></label><br>
+<label>Right port <select id="rp" data-save></select></label><label>Right direction <select id="rd" data-save></select></label><br>
+<label>Wheel diameter <input type="number" id="wd" value="56" step="0.1" data-save></label><label>Axle track <input type="number" id="at" value="112" step="0.1" data-save></label><br>
+<label>Body length <input type="number" id="bl" value="160" data-save></label><label>Body width <input type="number" id="bw" value="130" data-save></label><br>
+<label>Ultrasonic sensor port <select id="sport" data-save><option value="">None</option></select></label></details>
+<details class="sec" data-tab="setup"><summary>Motion limits and options</summary>
+<label>Max speed <input type="number" id="ms" value="300" data-save></label><label>Acceleration <input type="number" id="ma" value="600" data-save></label><label>Turn rate <input type="number" id="mt" value="150" data-save></label><br>
+<label><input type="checkbox" id="gy" checked data-save> Use gyro</label><label><input type="checkbox" id="od" checked data-save> Odometry</label><br>
+<label><input type="checkbox" id="stall" data-save> Stall detection (abort and signal)</label><br>
+<label><input type="checkbox" id="announce" checked data-save> Show mission number and beep on hub</label></details>
+<details class="sec" data-tab="setup" open><summary>Precision and steering</summary>
+<label>Position tolerance mm <input type="number" id="ptol" value="4" min="1" step="0.5" data-save></label><br>
+<label>Align turn above deg <input type="number" id="atol" value="3" min="1" step="0.5" data-save></label><br>
+<label>Arc heading tolerance deg <input type="number" id="ctol" value="1" min="0.5" step="0.5" data-save></label><br>
+<label><input type="checkbox" id="settle" checked data-save> Final settle (correct leftover distance after stopping)</label><br>
+<label>Lookahead min mm <input type="number" id="look" value="100" min="20" data-save></label><br>
+<label>Lookahead per speed (s) <input type="number" id="lgain" value="0.8" min="0" step="0.1" data-save></label><br>
+<label>Steering smoothing (1 = off) <input type="number" id="ssm" value="1" min="0.1" max="1" step="0.1" data-save></label><br>
+<label>Steering deadband deg <input type="number" id="sdb" value="0" min="0" step="0.5" data-save></label>
+<div class="hint">If the robot swerves, raise "Lookahead per speed" (try 1.0 to 1.5). Smoothing below 1 adds lag and usually makes swerving worse.</div></details>
+<details class="sec" data-tab="setup"><summary>Snapping</summary>
+<label><input type="checkbox" id="snapg" checked data-save> Snap points to grid</label><label>Grid mm <input type="number" id="grid" value="10" min="1" data-save></label><br>
+<label><input type="checkbox" id="snapa" data-save> Snap headings to</label><label><input type="number" id="angs" value="15" min="1" data-save> deg</label></details>
+<details class="sec" data-tab="setup"><summary>Hardware profiles</summary>
+<select id="prof"></select> <button id="pload">Load</button> <button id="pdel">Delete</button><br>
+<label>Name <input type="text" id="pname" placeholder="Robot name"></label><button id="psave">Save current</button>
+<div class="hint">Stored in this browser. Covers ports, wheels, track, body size, limits and options.</div></details>
+<details class="sec" data-tab="setup"><summary>Calibration helper</summary>
+<div class="hint">1) Generate and run the script. 2) Measure how far it drove in mm, calculate and apply. 3) Re-run and measure the spin in degrees.</div>
+<button id="calgen">Generate calibration script</button><textarea id="calout" style="height:120px"></textarea>
+<label>Measured distance (500 commanded) <input type="number" id="calD" value="500" step="0.5"></label><br>
+<label>Measured spin (360 commanded) <input type="number" id="calA" value="360" step="0.5"></label><br>
+<button id="calc">Calculate</button> <button id="calapply">Apply to config</button><div id="calres" class="hint"></div></details>
+
+<details class="sec" data-tab="paths" open><summary>Path list (run in order)</summary><div id="plist"></div>
+<button id="addp">Add</button> <button id="delp">Delete</button> <button id="up">Up</button> <button id="dn">Down</button> <button id="dup">Duplicate</button> <button id="retr">Retrace (reverse)</button></details>
+<details class="sec" data-tab="paths" open><summary>Selected path settings</summary><div id="pprops"></div></details>
+<details class="sec" data-tab="paths" open><summary>Selected point</summary><div id="ptprops"></div></details>
+<details class="sec" data-tab="paths" open><summary>Return to start</summary>
+<label><input type="checkbox" id="rton" data-save> Add automatic return to start</label><br>
+<label>Mode <select id="rtmode" data-save><option value="arc">Arc (rounded corners)</option><option value="tank">Tank (turn, then straight)</option><option value="spline">Spline (smooth)</option></select></label><br>
+<label>Speed <input type="number" id="rtspd" value="250" data-save></label><label>Arc radius <input type="number" id="rtrad" value="100" data-save></label><label>Clearance mm <input type="number" id="rtmargin" value="10" data-save></label><br>
+<label><input type="checkbox" id="rtauto" checked data-save> Auto forward or reverse (least turning)</label><br>
+<label><input type="checkbox" id="rtrev" data-save> Force reverse (when auto is off)</label><br>
+<label><input type="checkbox" id="rtmatch" checked data-save> Finish facing the start heading</label><label>or heading <input type="number" id="rthead" value="0" data-save></label>
+<div id="retinfo" class="hint"></div></details>
+<details class="sec" data-tab="paths"><summary>Transform project (mirror, rotate)</summary>
+<button id="mx">Mirror left-right</button> <button id="my">Mirror top-bottom</button> <button id="r180">Rotate 180</button>
+<div class="hint">Moves points, obstacles, start pose, headings and checkpoint values.</div></details>
+<details class="sec" data-tab="paths"><summary>Help: mouse and keys</summary><div class="hint">Click: add point (Place points mode). Drag: move a point or the start. Click a point: edit it below. Double-click or Delete key: remove a point. Ctrl+Z / Ctrl+Y: undo and redo. Spline = smooth curve. Tank = turn in place, then straight. Arc = straight lines with rounded corners.</div></details>
+
+<details class="sec" data-tab="obs" open><summary>Obstacles and tools</summary><div id="olist"></div>
+<div>Click mode: <select id="mode"><option value="pt">Place points</option><option value="ob">Draw obstacle</option><option value="ms">Measure</option></select></div>
+<div id="meas" class="hint"></div></details>
+
+<details class="sec" data-tab="sim" open><summary>Simulator</summary>
+<button id="play">Play</button> <button id="pause">Pause</button> <button id="sb">Step -0.5s</button> <button id="sf">Step +0.5s</button> <button id="stop">Reset</button>
+<label>Speed x <input type="number" id="sim" value="1" step="0.5" min="0.25" style="width:50px"></label>
+<input type="range" id="scrub" min="0" max="0" value="0" style="width:100%"><div id="stime" class="hint"></div>
+<canvas id="gc" width="370" height="170"></canvas><div class="hint">Cyan: speed (mm/s). Orange: heading (deg).</div></details>
+<details class="sec" data-tab="sim" open><summary>Run-time estimate</summary><button id="est">Estimate time</button><div id="estout" class="hint"></div></details>
+
+<details class="sec" data-tab="export" open><summary>Robot code</summary><button id="gen">Generate code</button> <button id="copy">Copy</button> <button id="dl">Download main.py</button>
+<textarea id="out" readonly></textarea></details>
+<details class="sec" data-tab="export" open><summary>Deploy to hub (Bluetooth)</summary>
+<div class="hint">Chrome or Edge, page opened from http://localhost or https. Close code.pybricks.com first. The hub must run Pybricks firmware and be advertising.</div>
+<button id="hconn">Connect hub</button> <button id="hplay" disabled>Play</button> <button id="hstop" disabled>Stop</button>
+<div id="hmsg" class="hint"></div>
+<textarea id="hubcon" readonly style="height:130px"></textarea></details>
+<details class="sec" data-tab="export" open><summary>Deploy with command line (backup)</summary>
+<div class="hint">Needs a hub running Pybricks firmware, Bluetooth on, and pybricksdev installed on the computer (pip install pybricksdev).</div>
+<label>Hub name (optional) <input type="text" id="hubname" placeholder="Pybricks Hub"></label><br>
+<label><input type="checkbox" id="nostart"> Download only, do not start</label><br>
+<button id="dlboth">Download main.py + planner.py</button> <button id="cmdcopy">Copy deploy command</button>
+<textarea id="cmdout" readonly style="height:60px"></textarea>
+<div class="hint">1) Download both files into one folder. 2) Run the command from that folder. pybricksdev follows the import of planner and sends everything as one program.
+Alternative: in code.pybricks.com, import main.py and planner.py as files, connect the hub, open main.py and press Play.</div></details>
+<details class="sec" data-tab="export"><summary>Project file and auto-save</summary>
+<button id="save">Save project (.json)</button> <button id="loadbtn">Load project</button><input type="file" id="load" accept=".json,application/json" style="display:none"> <button id="clearsave">Clear auto-save</button>
+<div class="hint">The project file holds the image, fit box, obstacles, paths, start pose and config. Auto-save keeps the latest state in this browser.</div></details>
+</div>
+<div id="cal"><div>Drag the box to cover exactly the playing field in your image. Drag a corner to resize.
+<label><input type="checkbox" id="lock" checked> Lock to field aspect</label>
+<button id="calok">Done</button> <button id="calreset">Reset</button> <button id="calcancel">Cancel</button></div><canvas id="cc"></canvas></div>
+<script src="hub.js"></script>
+<script src="compile.js"></script>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d'),gc=$('gc'),gx=gc.getContext('2d');
+const num=id=>{const v=parseFloat($(id).value);return isNaN(v)?0:v};
+const wrap=a=>{while(a>180)a-=360;while(a<=-180)a+=360;return a};
+const D2R=Math.PI/180,R2D=180/Math.PI;
+['A','B','C','D','E','F'].forEach(p=>['lp','rp','sport'].forEach(i=>{const o=document.createElement('option');o.value=o.text=p;$(i).add(o)}));
+['ld','rd'].forEach(i=>['COUNTERCLOCKWISE','CLOCKWISE'].forEach(d=>{const o=document.createElement('option');o.value=o.text=d;$(i).add(o)}));
+$('lp').value='A';$('rp').value='B';$('ld').value='COUNTERCLOCKWISE';$('rd').value='CLOCKWISE';
+let F={w:610,h:610},paths=[],obs=[],sel=0,selPt=null,drag=null,dragBox=null,downAt=null,moved=false,ret=null,retInfo='',retKey='',retCache=null,measure=null;
+let bgImg=null,imgData=null,imgBox=null,calBox=null,calDrag=null,cs=1;
+let frames=null,fi=0,playing=false,showSim=false,simTimes=[],simState=null,lastTs=0;
+let undoS=[],redoS=[],curS='',saveT=null;
+function newPt(x,y){return{x:x,y:y,spd:null,stop:0,act:'',atime:1,cp:null}}
+function newCp(){return{type:'wall',face:'',axis:'x',value:0,heading:'',speed:-100,timeout:1500,dist:100}}
+function newPath(n){return{name:'mission_'+n,pts:[],speed:300,smoothing:0.5,reverse:false,endHeading:'',action:'',mode:'spline',radius:100}}
+function norm(p){p=Object.assign(newPath(1),p);p.pts=(p.pts||[]).map(q=>Array.isArray(q)?newPt(q[0],q[1]):Object.assign(newPt(0,0),q));return p}
+paths.push(newPath(1));
+const startPose=()=>({x:num('sx'),y:num('sy'),h:num('sh')});
+function startOf(i){let pt=[num('sx'),num('sy')];for(let k=0;k<i&&k<paths.length;k++){const q=paths[k].pts;if(q.length)pt=[q[q.length-1].x,q[q.length-1].y]}return pt}
+const allPaths=()=>ret?paths.concat([ret]):paths;
+const coordsOf=(P,i)=>[startOf(i)].concat(P.pts.map(q=>[q.x,q.y]));
+function metaOf(P){const n=P.pts.length+1,br=[];P.pts.forEach((q,k)=>{const idx=k+1;if(idx<n-1&&(q.stop||q.act||q.cp))br.push(idx)});return{speeds:[null].concat(P.pts.map(q=>q.spd)),br:br}}
+const snapv=v=>$('snapg').checked?Math.round(v/Math.max(1,num('grid')))*Math.max(1,num('grid')):Math.round(v);
+const snapa=v=>$('snapa').checked?Math.round(v/Math.max(1,num('angs')))*Math.max(1,num('angs')):v;
+
+// geometry
+function splineK(p,s,step){const n=p.length;if(n<2)return{c:p.slice(),k:[0]};const T=[];
+ for(let i=0;i<n;i++){let a,b,k;if(i==0){a=p[1];b=p[0];k=2*s}else if(i==n-1){a=p[i];b=p[i-1];k=2*s}else{a=p[i+1];b=p[i-1];k=s}T.push([(a[0]-b[0])*k,(a[1]-b[1])*k])}
+ const c=[p[0]],kn=[0];for(let i=0;i<n-1;i++){const a=p[i],b=p[i+1],m0=T[i],m1=T[i+1],ch=Math.hypot(b[0]-a[0],b[1]-a[1]),m=Math.max(2,Math.ceil(ch/step));
+  for(let j=1;j<=m;j++){const t=j/m,t2=t*t,t3=t2*t,h00=2*t3-3*t2+1,h10=t3-2*t2+t,h01=-2*t3+3*t2,h11=t3-t2;
+   c.push([h00*a[0]+h10*m0[0]+h01*b[0]+h11*m1[0],h00*a[1]+h10*m0[1]+h01*b[1]+h11*m1[1]])}kn.push(c.length-1)}
+ return{c:c,k:kn}}
+const spline=(p,s,st)=>splineK(p,s,st).c;
+function filletOps(pp,r){const ops=[],n=pp.length;let cur=pp[0];
+ for(let i=1;i<n-1;i++){const A=pp[i-1],P=pp[i],B=pp[i+1],l1=Math.hypot(P[0]-A[0],P[1]-A[1]),l2=Math.hypot(B[0]-P[0],B[1]-P[1]);if(l1<1||l2<1)continue;
+  const u=[(P[0]-A[0])/l1,(P[1]-A[1])/l1],w=[(B[0]-P[0])/l2,(B[1]-P[1])/l2],phi=Math.atan2(u[0]*w[1]-u[1]*w[0],u[0]*w[0]+u[1]*w[1]);if(Math.abs(phi)<0.02)continue;
+  const t=Math.min(r*Math.tan(Math.abs(phi)/2),0.5*Math.min(l1,l2)),re=t/Math.tan(Math.abs(phi)/2),sg=Math.sign(phi),en=[P[0]-u[0]*t,P[1]-u[1]*t],ex=[P[0]+w[0]*t,P[1]+w[1]*t];
+  const cx=en[0]-u[1]*sg*re,cy=en[1]+u[0]*sg*re;
+  ops.push({t:'line',x0:cur[0],y0:cur[1],x1:en[0],y1:en[1],turn:false,seg:i-1});ops.push({t:'arc',cx:cx,cy:cy,re:re,a0:Math.atan2(en[1]-cy,en[0]-cx),dphi:phi,seg:i-1});cur=ex}
+ ops.push({t:'line',x0:cur[0],y0:cur[1],x1:pp[n-1][0],y1:pp[n-1][1],turn:false,seg:n-2});return ops}
+function tankOps(pp){const o=[];for(let i=1;i<pp.length;i++)o.push({t:'line',x0:pp[i-1][0],y0:pp[i-1][1],x1:pp[i][0],y1:pp[i][1],turn:true,seg:i-1});return o}
+function curveFor(p,pp,step){if(pp.length<2)return pp.slice();if(p.mode==='tank')return pp.slice();if(p.mode!=='arc')return spline(pp,p.smoothing,step);
+ const c=[];filletOps(pp,p.radius||100).forEach(o=>{if(o.t=='line'){c.push([o.x0,o.y0],[o.x1,o.y1])}else{const m=Math.max(4,Math.ceil(Math.abs(o.dphi)*20));for(let k=0;k<=m;k++){const a=o.a0+o.dphi*k/m;c.push([o.cx+o.re*Math.cos(a),o.cy+o.re*Math.sin(a)])}}});return c}
+const inflated=(x,y,half)=>obs.some(o=>x>o.x-half&&x<o.x+o.w+half&&y>o.y-half&&y<o.y+o.h+half);
+
+// return-to-start planner
+function astar(a,b,blk){const res=10,W=Math.floor(F.w/res)+1,H=Math.floor(F.h/res)+1,N=W*H,bc=new Int8Array(N).fill(-1);
+ const isB=(i,j)=>{if(i<0||j<0||i>=W||j>=H)return true;const k=j*W+i;if(bc[k]<0)bc[k]=blk(i*res,j*res)?1:0;return bc[k]==1};
+ const cl=(v,m)=>Math.max(0,Math.min(m-1,v)),si=cl(Math.round(a[0]/res),W),sj=cl(Math.round(a[1]/res),H),gi=cl(Math.round(b[0]/res),W),gj=cl(Math.round(b[1]/res),H);
+ const g=new Float32Array(N).fill(1e9),par=new Int32Array(N).fill(-1),done=new Uint8Array(N),hp=[];
+ const push=(f,k)=>{hp.push([f,k]);let i=hp.length-1;while(i>0){const p=(i-1)>>1;if(hp[p][0]<=hp[i][0])break;[hp[p],hp[i]]=[hp[i],hp[p]];i=p}};
+ const pop=()=>{const t=hp[0],l=hp.pop();if(hp.length){hp[0]=l;let i=0;for(;;){let m=i,L=2*i+1,Rr=L+1;if(L<hp.length&&hp[L][0]<hp[m][0])m=L;if(Rr<hp.length&&hp[Rr][0]<hp[m][0])m=Rr;if(m==i)break;[hp[m],hp[i]]=[hp[i],hp[m]];i=m}}return t};
+ const hf=(i,j)=>{const dx=Math.abs(i-gi),dy=Math.abs(j-gj);return(Math.max(dx,dy)+0.4142*Math.min(dx,dy))*res};
+ const s=sj*W+si;g[s]=0;push(hf(si,sj),s);const goal=gj*W+gi;let found=false;
+ while(hp.length){const[,k]=pop();if(done[k])continue;done[k]=1;if(k==goal){found=true;break}const ci=k%W,cj=(k-ci)/W;
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){if(!dx&&!dy)continue;const ni=ci+dx,nj=cj+dy;if(isB(ni,nj))continue;if(dx&&dy&&(isB(ci+dx,cj)||isB(ci,cj+dy)))continue;
+   const nk=nj*W+ni,ng=g[k]+res*(dx&&dy?1.4142:1);if(ng<g[nk]){g[nk]=ng;par[nk]=k;push(ng+hf(ni,nj),nk)}}}
+ if(!found)return null;const out=[];for(let k=goal;k!=-1;k=par[k])out.push([(k%W)*res,Math.floor(k/W)*res]);out.reverse();out[0]=a.slice();out[out.length-1]=b.slice();return out}
+function planReturn(){let last=null,li=-1;for(let k=paths.length-1;k>=0;k--)if(paths[k].pts.length){last=paths[k];li=k;break}
+ const eon=$('eon').checked,on=$('rton').checked||eon;if(!on||!last){ret=null;retInfo=on?'Add points to a path first.':'';return}
+ const half=Math.max(num('bl'),num('bw'))/2+num('rtmargin'),s=startPose(),ep=startOf(paths.length),sp=eon?[num('ex'),num('ey')]:[s.x,s.y];
+ const key=JSON.stringify([eon,num('ex'),num('ey'),num('eh'),paths.map(p=>[p.pts.map(q=>[q.x,q.y]),p.endHeading,p.reverse,p.mode,p.radius,p.smoothing]),obs,s,F,half,$('rtmode').value,num('rtrad'),num('rtspd'),$('rtauto').checked,$('rtrev').checked,$('rtmatch').checked,num('rthead')]);
+ if(key===retKey){ret=retCache;return}retKey=key;ret=null;retInfo='';retCache=null;
+ const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);if(dist(ep,sp)<8){retInfo='The last path already ends at the target.';return}
+ const ex=p=>dist(p,ep)<25||dist(p,sp)<25,blk=(x,y)=>x<0||y<0||x>F.w||y>F.h||(!ex([x,y])&&inflated(x,y,half));
+ const blkT=(x,y)=>x<0||y<0||x>F.w||y>F.h||(!ex([x,y])&&inflated(x,y,half-3));
+ const clear=(a,b)=>{const L=dist(a,b),n=Math.max(1,Math.ceil(L/5));for(let i=0;i<=n;i++){const t=i/n;if(blk(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t))return false}return true};
+ const raw=astar(ep,sp,blk);if(!raw){retInfo='No obstacle-free route to the target.';return}
+ const simp=pts=>{const o=[pts[0]];let i=0;while(i<pts.length-1){let j=pts.length-1;while(j>i+1&&!clear(pts[i],pts[j]))j--;o.push(pts[j]);i=j}return o};
+ const strideL=k=>{const o=[];for(let i=0;i<raw.length;i+=k)o.push(raw[i]);if(o[o.length-1]!==raw[raw.length-1])o.push(raw[raw.length-1]);return o};
+ let hEnd=s.h;if(last.endHeading!=='')hEnd=parseFloat(last.endHeading);else{const cu=curveFor(last,coordsOf(last,li),10);let k=cu.length-1;while(k>0&&dist(cu[k],cu[k-1])<1e-6)k--;if(k>0)hEnd=Math.atan2(cu[k][1]-cu[k-1][1],cu[k][0]-cu[k-1][0])*R2D+(last.reverse?180:0)}
+ const mode=$('rtmode').value,R0=num('rtrad')||100,sm=simp(raw),cands=[];if(mode==='arc')[R0,R0/2,R0/4,1].forEach(r=>cands.push({c:sm,r:r}));else{cands.push({c:sm,r:R0});if(mode==='spline')[8,4,2,1].forEach(k=>cands.push({c:strideL(k),r:R0}))}
+ const mk=(c,rv,rad)=>({name:eon?'go_to_end':'return_to_start',pts:c.slice(1).map(q=>newPt(Math.round(q[0]),Math.round(q[1]))),speed:num('rtspd')||250,smoothing:0.5,reverse:rv,
+  endHeading:String(eon?Math.round(num('eh')):($('rtmatch').checked?Math.round(s.h):Math.round(num('rthead')))),action:'',mode:mode,radius:rad});
+ let pick=null,ok=false;for(const cd of cands){const c=cd.c,b=Math.atan2(c[1][1]-c[0][1],c[1][0]-c[0][0])*R2D;
+  const rv=$('rtauto').checked?Math.abs(wrap(b+180-hEnd))<Math.abs(wrap(b-hEnd)):$('rtrev').checked;
+  const P=mk(c,rv,cd.r),cu=curveFor(P,c.map(q=>[Math.round(q[0]),Math.round(q[1])]),10);pick=P;if(cu.every(q=>!blkT(q[0],q[1]))){ok=true;break}}
+ let len=0,pp=coordsOf(pick,paths.length);for(let i=1;i<pp.length;i++)len+=dist(pp[i-1],pp[i]);
+ ret=pick;retCache=pick;retInfo=(eon?'Route to end position: ':'Return route: ')+pick.pts.length+' point(s), about '+Math.round(len)+' mm, driving '+(pick.reverse?'in reverse':'forward')+', then turn to '+pick.endHeading+' deg.'+(mode==='arc'&&pick.radius<R0?' Corner radius reduced to '+Math.round(pick.radius)+' mm to clear obstacles.':'')+(ok?'':' It clips the clearance margin; add clearance or points.')}
+
+// drawing
+let S=1,OX=0,OY=0;
+function layout(){let w,h;if($('field').value==='custom'){w=num('fw')||610;h=num('fh')||610}else{[w,h]=$('field').value.split(',').map(Number)}F={w:w,h:h};const mw=cv.width-40,mh=cv.height-40;S=Math.min(mw/w,mh/h);OX=(cv.width-w*S)/2;OY=(cv.height-h*S)/2}
+const tx=x=>OX+x*S,ty=y=>OY+(F.h-y)*S,fx=px=>(px-OX)/S,fy=py=>F.h-(py-OY)/S;
+function rob(x,y,th){const L=num('bl'),W=num('bw'),r=th*D2R,c=Math.cos(r),s=Math.sin(r);
+ const pts=[[L/2,W/2],[L/2,-W/2],[-L/2,-W/2],[-L/2,W/2]].map(([a,b])=>[tx(x+a*c-b*s),ty(y+a*s+b*c)]);
+ ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.stroke();
+ ctx.beginPath();ctx.moveTo(tx(x),ty(y));ctx.lineTo(tx(x+L/2*c),ty(y+L/2*s));ctx.stroke()}
+const COL=['#4fc3f7','#81c784','#ffb74d','#ba68c8','#e57373','#fff176'];
+function draw(){ctx.clearRect(0,0,cv.width,cv.height);ctx.setLineDash([]);
+ ctx.fillStyle='#222';ctx.fillRect(tx(0),ty(F.h),F.w*S,F.h*S);
+ if(bgImg){if(imgBox)ctx.drawImage(bgImg,imgBox.x,imgBox.y,imgBox.w,imgBox.h,tx(0),ty(F.h),F.w*S,F.h*S);else ctx.drawImage(bgImg,tx(0),ty(F.h),F.w*S,F.h*S)}
+ ctx.strokeStyle='#555';ctx.lineWidth=1;ctx.strokeRect(tx(0),ty(F.h),F.w*S,F.h*S);
+ ctx.fillStyle='#777';ctx.font='10px sans-serif';const g=F.w>1000?200:100;
+ for(let x=0;x<=F.w;x+=g){ctx.fillText(x,tx(x)+2,ty(0)-2);ctx.beginPath();ctx.strokeStyle='#2c2c2c';ctx.moveTo(tx(x),ty(0));ctx.lineTo(tx(x),ty(F.h));ctx.stroke()}
+ for(let y=0;y<=F.h;y+=g){ctx.fillText(y,tx(0)+2,ty(y)-2);ctx.beginPath();ctx.moveTo(tx(0),ty(y));ctx.lineTo(tx(F.w),ty(y));ctx.stroke()}
+ ctx.fillStyle='rgba(255,80,80,.35)';ctx.strokeStyle='#f55';obs.forEach(o=>{ctx.fillRect(tx(o.x),ty(o.y+o.h),o.w*S,o.h*S);ctx.strokeRect(tx(o.x),ty(o.y+o.h),o.w*S,o.h*S)});
+ allPaths().forEach((p,i)=>{const isRet=p===ret,c=isRet?'#ddd':COL[i%COL.length],pp=coordsOf(p,i);ctx.strokeStyle=c;ctx.lineWidth=i==sel&&!isRet?3:1.5;ctx.setLineDash(isRet?[6,5]:[]);
+  const cu=curveFor(p,pp,10);ctx.beginPath();cu.forEach((q,k)=>k?ctx.lineTo(tx(q[0]),ty(q[1])):ctx.moveTo(tx(q[0]),ty(q[1])));ctx.stroke();ctx.setLineDash([]);
+  p.pts.forEach((q,k)=>{const sl=selPt&&selPt.i==i&&selPt.k==k;ctx.fillStyle=c;ctx.beginPath();ctx.arc(tx(q.x),ty(q.y),sl?7:(i==sel?5:3),0,7);ctx.fill();
+   if(sl){ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(tx(q.x),ty(q.y),9,0,7);ctx.stroke()}
+   if(q.stop||q.act||q.cp){ctx.strokeStyle=c;ctx.lineWidth=1.5;ctx.strokeRect(tx(q.x)-7,ty(q.y)-7,14,14)}
+   ctx.fillStyle='#ddd';ctx.font='11px sans-serif';let lab='';if(q.act&&k<p.pts.length-1)lab+=q.act;if(q.cp)lab+=(lab?' ':'')+'[C]';if(k==p.pts.length-1&&p.action)lab+=(lab?' ':'')+p.action;if(lab)ctx.fillText(lab,tx(q.x)+9,ty(q.y)-9)})});
+ const s=startPose();ctx.lineWidth=2;ctx.strokeStyle='#fff';rob(s.x,s.y,s.h);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(tx(s.x),ty(s.y),4,0,7);ctx.fill();
+ const hs=handleOf(s.x,s.y,s.h);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(tx(s.x),ty(s.y));ctx.lineTo(tx(hs[0]),ty(hs[1]));ctx.stroke();ctx.beginPath();ctx.arc(tx(hs[0]),ty(hs[1]),5,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.font='11px sans-serif';ctx.fillText('Start',tx(s.x)+8,ty(s.y)+14);
+ if($('eon').checked){const ex0=num('ex'),ey0=num('ey'),eh0=num('eh'),he=handleOf(ex0,ey0,eh0);ctx.strokeStyle='#6f6';ctx.fillStyle='#6f6';ctx.lineWidth=2;ctx.setLineDash([6,4]);rob(ex0,ey0,eh0);ctx.setLineDash([]);
+  ctx.beginPath();ctx.arc(tx(ex0),ty(ey0),4,0,7);ctx.fill();ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(tx(ex0),ty(ey0));ctx.lineTo(tx(he[0]),ty(he[1]));ctx.stroke();ctx.beginPath();ctx.arc(tx(he[0]),ty(he[1]),5,0,7);ctx.fill();ctx.font='11px sans-serif';ctx.fillText('End',tx(ex0)+8,ty(ey0)+14)}
+ if(showSim&&frames&&frames.length){const k=Math.min(frames.length-1,Math.floor(fi));ctx.strokeStyle='#0ff';ctx.lineWidth=1;ctx.beginPath();for(let i=0;i<=k;i+=2){const q=frames[i];i?ctx.lineTo(tx(q.x),ty(q.y)):ctx.moveTo(tx(q.x),ty(q.y))}ctx.stroke();
+  ctx.lineWidth=2;rob(frames[k].x,frames[k].y,frames[k].th);$('stime').textContent='t '+frames[k].t.toFixed(1)+' s | x '+frames[k].x.toFixed(0)+' y '+frames[k].y.toFixed(0)+' heading '+wrap(frames[k].th).toFixed(0)+' | v '+frames[k].v.toFixed(0)}
+ if(dragBox){ctx.strokeStyle='#f55';ctx.strokeRect(tx(dragBox.x),ty(dragBox.y+dragBox.h),dragBox.w*S,dragBox.h*S)}
+ if(measure){ctx.strokeStyle='#ff0';ctx.fillStyle='#ff0';ctx.lineWidth=1.5;const a=measure.a,b=measure.b||measure.cur;if(b){ctx.beginPath();ctx.moveTo(tx(a[0]),ty(a[1]));ctx.lineTo(tx(b[0]),ty(b[1]));ctx.stroke();
+  const d=Math.hypot(b[0]-a[0],b[1]-a[1]),ang=Math.atan2(b[1]-a[1],b[0]-a[0])*R2D;$('meas').textContent='Distance '+d.toFixed(0)+' mm, angle '+ang.toFixed(1)+' deg, dx '+(b[0]-a[0]).toFixed(0)+', dy '+(b[1]-a[1]).toFixed(0)}
+  ctx.beginPath();ctx.arc(tx(a[0]),ty(a[1]),4,0,7);ctx.fill()}
+ graph()}
+function graph(){gx.clearRect(0,0,gc.width,gc.height);gx.fillStyle='#111';gx.fillRect(0,0,gc.width,gc.height);if(!frames||!frames.length)return;
+ const n=frames.length,T=frames[n-1].t||1,W=gc.width,H=gc.height,vmax=Math.max(50,...frames.map(f=>Math.abs(f.v)));
+ gx.strokeStyle='#333';gx.beginPath();gx.moveTo(0,H/2);gx.lineTo(W,H/2);gx.stroke();
+ gx.strokeStyle='#0ff';gx.beginPath();frames.forEach((f,i)=>{if(i%3)return;const x=f.t/T*W,y=H/2-f.v/vmax*(H/2-6);i?gx.lineTo(x,y):gx.moveTo(x,y)});gx.stroke();
+ gx.strokeStyle='#fa4';gx.beginPath();let pv=null;frames.forEach((f,i)=>{if(i%3)return;const hd=wrap(f.th),x=f.t/T*W,y=H/2-hd/180*(H/2-6);if(pv===null||Math.abs(hd-pv)>180)gx.moveTo(x,y);else gx.lineTo(x,y);pv=hd});gx.stroke();
+ const k=Math.min(n-1,Math.floor(fi)),cx=frames[k].t/T*W;gx.strokeStyle='#fff';gx.beginPath();gx.moveTo(cx,0);gx.lineTo(cx,H);gx.stroke();
+ gx.fillStyle='#888';gx.font='10px sans-serif';gx.fillText('0',2,H-3);gx.fillText(T.toFixed(0)+' s',W-34,H-3);gx.fillText('+'+vmax.toFixed(0)+' / +180',2,10)}
+
+// checks and UI
+function check(){planReturn();const m=[],half=Math.max(num('bl'),num('bw'))/2;
+ allPaths().forEach((p,i)=>{const cu=curveFor(p,coordsOf(p,i),10);let hit=false,out=false;cu.forEach(q=>{if(inflated(q[0],q[1],half))hit=true;if(q[0]<0||q[1]<0||q[0]>F.w||q[1]>F.h)out=true});
+  if(hit)m.push(p.name+': comes within robot size of an obstacle');if(out)m.push(p.name+': leaves the field')});
+ $('warn').innerHTML=m.join('<br>');$('retinfo').textContent=retInfo}
+function ui(){const L=$('plist');L.innerHTML='';paths.forEach((p,i)=>{const d=document.createElement('div');d.className='path'+(i==sel?' sel':'');d.style.borderLeft='4px solid '+COL[i%COL.length];d.textContent=p.name+' ('+p.mode+', '+p.pts.length+' pts)';d.onclick=()=>{sel=i;selPt=null;ui();draw()};L.appendChild(d)});
+ if(ret){const d=document.createElement('div');d.className='path';d.style.opacity=.7;d.textContent=ret.name+' (auto, '+ret.mode+')';L.appendChild(d)}
+ if(sel>=paths.length)sel=paths.length-1;propPanel();ptPanel();
+ const O=$('olist');O.innerHTML='';obs.forEach((o,i)=>{const d=document.createElement('div');d.textContent='Box '+(i+1)+': '+o.x.toFixed(0)+','+o.y.toFixed(0)+' '+o.w.toFixed(0)+'x'+o.h.toFixed(0)+' ';const b=document.createElement('button');b.textContent='x';b.onclick=()=>{obs.splice(i,1);commit();ui();draw()};d.appendChild(b);O.appendChild(d)});
+ check();filt()}
+function B(id,fn,rebuild){const e=$(id);if(!e)return;e.oninput=()=>{fn(e);draw();check()};e.onchange=()=>{commit();if(rebuild)ui()}}
+function propPanel(){const p=paths[sel];$('pprops').innerHTML=`<label>Name <input type=text id=pn value="${p.name}"></label><label>Action after path <input type=text id=pa value="${p.action}" placeholder="function name"></label><br>
+ <label>Mode <select id=pm><option value=spline>Spline (smooth)</option><option value=tank>Tank (turn, then straight)</option><option value=arc>Arc (rounded corners)</option></select></label><br>
+ <label>Speed <input type=number id=pv value="${p.speed}"></label><label>Smoothing <input type=number id=ps step=.1 value="${p.smoothing}" style="width:50px"></label><label>Arc radius <input type=number id=pq value="${p.radius}"></label><br>
+ <label>End heading <input type=number id=ph value="${p.endHeading}" placeholder="none" style="width:60px"></label><label><input type=checkbox id=pr ${p.reverse?'checked':''}> Reverse</label>`;
+ $('pm').value=p.mode;B('pn',e=>p.name=e.value.replace(/[^\w]/g,'_')||'path');B('pa',e=>p.action=e.value.replace(/[^\w]/g,'_'));B('pm',e=>p.mode=e.value,true);B('pq',e=>p.radius=parseFloat(e.value)||100);
+ B('pv',e=>p.speed=parseFloat(e.value)||0);B('ps',e=>p.smoothing=parseFloat(e.value)||0);B('ph',e=>{if($('snapa').checked&&e.value!=='')e.value=snapa(parseFloat(e.value));p.endHeading=e.value});B('pr',e=>p.reverse=e.checked)}
+function ptPanel(){const el=$('ptprops'),P=selPt&&paths[selPt.i],q=P&&P.pts[selPt.k];if(!q){el.innerHTML='<div class=hint>Click a point to edit it.</div>';return}
+ const last=selPt.k==P.pts.length-1,cp=q.cp,t=cp?cp.type:'';
+ el.innerHTML=`<div class=hint>${P.name}, point ${selPt.k+1}${last?' (last)':''}</div><label>x <input type=number id=qx value="${q.x}"></label><label>y <input type=number id=qy value="${q.y}"></label>
+ <label>Speed from here <input type=number id=qs value="${q.spd===null?'':q.spd}" placeholder="path"></label><br>
+ ${last?'':`<label><input type=checkbox id=qst ${q.stop?'checked':''}> Stop here</label><br>`}
+ <label>${last?'Action after path':'Action here'} <input type=text id=qa value="${last?P.action:q.act}" placeholder="function name"></label><label>Time s <input type=number id=qat step=.5 value="${q.atime}" style="width:50px"></label><br>
+ <label>Checkpoint <select id=qc><option value="">None</option><option value=wall>Square against wall</option><option value=sensor>Ultrasonic distance</option></select></label>
+ ${cp?`<br><label>Face first <input type=number id=cf value="${cp.face}" placeholder="none" style="width:56px"></label><label>Set axis <select id=cax><option>x</option><option>y</option></select></label><label>to value <input type=number id=cv2 value="${cp.value}"></label><br>
+ <label>New heading <input type=number id=ch value="${cp.heading}" placeholder="keep" style="width:56px"></label><label>Drive speed <input type=number id=csp value="${cp.speed}"></label><label>Timeout ms <input type=number id=cto value="${cp.timeout}"></label>
+ ${t=='sensor'?`<label>Stop at mm <input type=number id=cd value="${cp.dist}"></label>`:''}`:''}<br><button id=qdel>Delete point</button>`;
+ $('qc').value=t;B('qx',e=>q.x=parseFloat(e.value)||0);B('qy',e=>q.y=parseFloat(e.value)||0);B('qs',e=>q.spd=e.value===''?null:parseFloat(e.value));
+ if($('qst'))B('qst',e=>q.stop=e.checked?1:0);B('qa',e=>{const v=e.value.replace(/[^\w]/g,'_');if(last)P.action=v;else q.act=v});B('qat',e=>q.atime=parseFloat(e.value)||0);
+ $('qc').onchange=e=>{q.cp=e.target.value?Object.assign(newCp(),{type:e.target.value,speed:e.target.value=='wall'?-100:100}):null;commit();ui();draw()};
+ if(cp){$('cax').value=cp.axis;B('cf',e=>cp.face=e.value===''?'':parseFloat(snapa(parseFloat(e.value))));B('cax',e=>cp.axis=e.value);B('cv2',e=>cp.value=parseFloat(e.value)||0);B('ch',e=>cp.heading=e.value===''?'':parseFloat(snapa(parseFloat(e.value))));B('csp',e=>cp.speed=parseFloat(e.value)||0);B('cto',e=>cp.timeout=parseFloat(e.value)||1500);if($('cd'))B('cd',e=>cp.dist=parseFloat(e.value)||100)}
+ $('qdel').onclick=()=>{P.pts.splice(selPt.k,1);selPt=null;commit();ui();draw()}}
+
+// undo, redo, autosave
+function cfgGet(){const c={};document.querySelectorAll('[data-save]').forEach(e=>{c[e.id]=e.type=='checkbox'?e.checked:e.value});return c}
+function cfgSet(c){document.querySelectorAll('[data-save]').forEach(e=>{if(c[e.id]!==undefined){if(e.type=='checkbox')e.checked=c[e.id];else e.value=c[e.id]}})}
+const stateJSON=()=>JSON.stringify({paths:paths,obs:obs,cfg:cfgGet()});
+function setState(js){const d=JSON.parse(js);paths=(d.paths&&d.paths.length?d.paths:[newPath(1)]).map(norm);obs=d.obs||d.obstacles||[];cfgSet(d.cfg||{});layout();sel=Math.min(sel,paths.length-1);selPt=null;retKey='';ui();draw()}
+function commit(){const s=stateJSON();if(s!==curS){if(curS)undoS.push(curS);if(undoS.length>150)undoS.shift();redoS=[];curS=s;frames=null;showSim=false;clearTimeout(saveT);saveT=setTimeout(autosave,600)}}
+function undo(){if(!undoS.length)return;redoS.push(curS);curS=undoS.pop();setState(curS)}
+function redo(){if(!redoS.length)return;undoS.push(curS);curS=redoS.pop();setState(curS)}
+$('undo').onclick=undo;$('redo').onclick=redo;
+document.addEventListener('keydown',e=>{const t=e.target.tagName,inp=t=='INPUT'||t=='TEXTAREA'||t=='SELECT';
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='z'&&!inp){e.preventDefault();e.shiftKey?redo():undo()}
+ else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=='y'&&!inp){e.preventDefault();redo()}
+ else if(e.key=='Delete'&&!inp&&selPt&&paths[selPt.i]){paths[selPt.i].pts.splice(selPt.k,1);selPt=null;commit();ui();draw()}
+ else if(e.key=='Escape'){selPt=null;measure=null;ui();draw()}});
+document.addEventListener('change',e=>{if(e.target.hasAttribute&&e.target.hasAttribute('data-save')){if(['field','fw','fh'].includes(e.target.id)){layout();if(bgImg)imgBox=defBox()}commit();ui();draw()}});
+document.addEventListener('input',e=>{if(e.target.hasAttribute&&e.target.hasAttribute('data-save')){if(['field','fw','fh'].includes(e.target.id)){layout()}draw();check()}});
+function autosave(){try{localStorage.setItem('plotterProject',JSON.stringify({paths:paths,obs:obs,cfg:cfgGet(),imgBox:imgBox}));
+ if(imgData){try{localStorage.setItem('plotterImage',imgData)}catch(er){}}else localStorage.removeItem('plotterImage');$('as').textContent='Auto-saved '+new Date().toLocaleTimeString()}catch(er){$('as').textContent='Auto-save unavailable'}}
+$('clearsave').onclick=()=>{try{localStorage.removeItem('plotterProject');localStorage.removeItem('plotterImage')}catch(er){}$('as').textContent='Auto-save cleared'};
+
+// mouse
+const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+function handleOf(x,y,hd){const d=num('bl')/2+30;return[x+d*Math.cos(hd*D2R),y+d*Math.sin(hd*D2R)]}
+function hit(px,py){const x=fx(px),y=fy(py),r=10/S,s=startPose(),hs=handleOf(s.x,s.y,s.h);
+ if(Math.hypot(x-hs[0],y-hs[1])<r)return{t:'sh'};
+ if($('eon').checked){const ex0=num('ex'),ey0=num('ey'),he=handleOf(ex0,ey0,num('eh'));if(Math.hypot(x-he[0],y-he[1])<r)return{t:'eh'};if(Math.hypot(x-ex0,y-ey0)<r*1.5)return{t:'e'}}
+ if(Math.hypot(x-s.x,y-s.y)<r)return{t:'s'};
+ for(let i=paths.length-1;i>=0;i--)for(let k=0;k<paths[i].pts.length;k++){const q=paths[i].pts[k];if(Math.hypot(x-q.x,y-q.y)<r)return{t:'p',i:i,k:k}}return null}
+cv.onmousedown=e=>{const[px,py]=pos(e),h=hit(px,py);downAt=[px,py];moved=false;const m=$('mode').value;
+ if(m=='ob'){dragBox={x:fx(px),y:fy(py),w:0,h:0,x0:fx(px),y0:fy(py)};return}if(m=='ms')return;
+ if(h){drag=h;if(h.t=='p'){sel=h.i;selPt={i:h.i,k:h.k}}else selPt=null;ui();draw()}};
+cv.onmousemove=e=>{const[px,py]=pos(e),x=snapv(fx(px)),y=snapv(fy(py));if(downAt&&Math.hypot(px-downAt[0],py-downAt[1])>3)moved=true;
+ if(measure&&!measure.b){measure.cur=[x,y];draw()}
+ if(dragBox){dragBox.x=Math.min(dragBox.x0,fx(px));dragBox.y=Math.min(dragBox.y0,fy(py));dragBox.w=Math.abs(fx(px)-dragBox.x0);dragBox.h=Math.abs(fy(py)-dragBox.y0);draw();return}
+ if(!drag||!moved)return;if(drag.t=='s'){$('sx').value=x;$('sy').value=y}else if(drag.t=='e'){$('ex').value=x;$('ey').value=y}
+ else if(drag.t=='sh'||drag.t=='eh'){const st=drag.t=='sh',cxp=st?num('sx'):num('ex'),cyp=st?num('sy'):num('ey');let an=Math.round(Math.atan2(fy(py)-cyp,fx(px)-cxp)*R2D);an=snapa(an);$(st?'sh':'eh').value=an}
+ else{const q=paths[drag.i].pts[drag.k];q.x=x;q.y=y;ptPanel()}draw();check()};
+cv.onmouseup=e=>{const[px,py]=pos(e),m=$('mode').value;
+ if(dragBox){if(dragBox.w>5&&dragBox.h>5){const{x,y,w,h}=dragBox;obs.push({x:x,y:y,w:w,h:h});commit()}dragBox=null;ui();draw();downAt=null;return}
+ if(m=='ms'&&!moved){const p=[snapv(fx(px)),snapv(fy(py))];if(!measure||measure.b)measure={a:p,b:null};else measure.b=p;draw();downAt=null;return}
+ if(!drag&&!moved&&m=='pt'){const x=fx(px),y=fy(py);if(x>=0&&y>=0&&x<=F.w&&y<=F.h){const P=paths[sel];P.pts.push(newPt(snapv(x),snapv(y)));selPt={i:sel,k:P.pts.length-1};commit()}}
+ else if(drag&&moved)commit();
+ drag=null;downAt=null;ui();draw()};
+cv.ondblclick=e=>{const[px,py]=pos(e),h=hit(px,py);if(h&&h.t=='p'){paths[h.i].pts.splice(h.k,1);selPt=null;commit();ui();draw()}};
+
+// path list actions
+$('addp').onclick=()=>{paths.push(newPath(paths.length+1));sel=paths.length-1;selPt=null;commit();ui();draw()};
+$('delp').onclick=()=>{if(paths.length>1){paths.splice(sel,1);sel=Math.max(0,sel-1);selPt=null;commit();ui();draw()}};
+$('up').onclick=()=>{if(sel>0){[paths[sel-1],paths[sel]]=[paths[sel],paths[sel-1]];sel--;commit();ui();draw()}};
+$('dn').onclick=()=>{if(sel<paths.length-1){[paths[sel+1],paths[sel]]=[paths[sel],paths[sel+1]];sel++;commit();ui();draw()}};
+$('dup').onclick=()=>{const c=JSON.parse(JSON.stringify(paths[sel]));c.name+='_copy';paths.splice(sel+1,0,c);sel++;selPt=null;commit();ui();draw()};
+$('retr').onclick=()=>{const P=paths[sel],full=coordsOf(P,sel).reverse(),c=norm({name:P.name+'_back',speed:P.speed,smoothing:P.smoothing,mode:P.mode,radius:P.radius,reverse:!P.reverse,endHeading:'',action:''});
+ c.pts=full.slice(1).map(q=>newPt(q[0],q[1]));paths.splice(sel+1,0,c);sel++;selPt=null;commit();ui();draw()};
+// transform
+function xform(kind){const fh=kind=='mx'?h=>wrap(180-h):kind=='my'?h=>wrap(-h):h=>wrap(h+180),fxn=x=>kind=='my'?x:F.w-x,fyn=y=>kind=='mx'?y:F.h-y,rd=Math.round,hv=v=>v===''?'':rd(fh(parseFloat(v)));
+ $('sx').value=rd(fxn(num('sx')));$('sy').value=rd(fyn(num('sy')));$('sh').value=rd(fh(num('sh')));$('rthead').value=rd(fh(num('rthead')));$('ex').value=rd(fxn(num('ex')));$('ey').value=rd(fyn(num('ey')));$('eh').value=rd(fh(num('eh')));
+ paths.forEach(p=>{p.pts.forEach(q=>{q.x=rd(fxn(q.x));q.y=rd(fyn(q.y));if(q.cp){q.cp.face=hv(q.cp.face);q.cp.heading=hv(q.cp.heading);q.cp.value=rd(q.cp.axis=='x'?fxn(q.cp.value):fyn(q.cp.value))}});p.endHeading=hv(p.endHeading)});
+ obs=obs.map(o=>{const x0=fxn(o.x),x1=fxn(o.x+o.w),y0=fyn(o.y),y1=fyn(o.y+o.h);return{x:Math.min(x0,x1),y:Math.min(y0,y1),w:o.w,h:o.h}});commit();ui();draw()}
+['mx','my','r180'].forEach(k=>$(k).onclick=()=>xform(k));
+
+// image fit
+function defBox(){const a=F.w/F.h;let w=bgImg.width,hh=w/a;if(hh>bgImg.height){hh=bgImg.height;w=hh*a}return{x:(bgImg.width-w)/2,y:(bgImg.height-hh)/2,w:w,h:hh}}
+function loadImage(url,box,cb){const im=new Image();im.onload=()=>{bgImg=im;imgData=url;imgBox=box||defBox();if(cb)cb();draw()};im.src=url}
+$('bg').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>loadImage(r.result,null,openCal);r.readAsDataURL(f);e.target.value=''};
+$('clearbg').onclick=()=>{bgImg=null;imgData=null;imgBox=null;draw()};
+$('fit').onclick=()=>{if(bgImg)openCal()};
+const cc=$('cc'),cx=cc.getContext('2d');
+function openCal(){$('cal').style.display='flex';cs=Math.min(window.innerWidth*0.94/bgImg.width,window.innerHeight*0.78/bgImg.height);cc.width=bgImg.width*cs;cc.height=bgImg.height*cs;cc.style.width=cc.width+'px';cc.style.height=cc.height+'px';calBox=Object.assign({},imgBox);drawCal()}
+const corners=b=>[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]];
+function drawCal(){const b=calBox;cx.clearRect(0,0,cc.width,cc.height);cx.drawImage(bgImg,0,0,cc.width,cc.height);cx.fillStyle='rgba(0,0,0,.55)';
+ const X=b.x*cs,Y=b.y*cs,W=b.w*cs,H=b.h*cs;cx.fillRect(0,0,cc.width,Y);cx.fillRect(0,Y+H,cc.width,cc.height-Y-H);cx.fillRect(0,Y,X,H);cx.fillRect(X+W,Y,cc.width-X-W,H);
+ cx.strokeStyle='#0f0';cx.lineWidth=2;cx.strokeRect(X,Y,W,H);cx.fillStyle='#0f0';corners(b).forEach(p=>cx.fillRect(p[0]*cs-6,p[1]*cs-6,12,12))}
+const cpos=e=>{const r=cc.getBoundingClientRect();return[(e.clientX-r.left)/cs*(cc.width/r.width),(e.clientY-r.top)/cs*(cc.height/r.height)]};
+cc.onmousedown=e=>{const[mx,my]=cpos(e),c4=corners(calBox);for(let i=0;i<4;i++){if(Math.hypot(mx-c4[i][0],my-c4[i][1])<14/cs){calDrag={t:'c',o:c4[(i+2)%4]};return}}
+ if(mx>calBox.x&&mx<calBox.x+calBox.w&&my>calBox.y&&my<calBox.y+calBox.h)calDrag={t:'m',dx:mx-calBox.x,dy:my-calBox.y}};
+cc.onmousemove=e=>{if(!calDrag)return;const[mx,my]=cpos(e),b=calBox;if(calDrag.t=='m'){b.x=mx-calDrag.dx;b.y=my-calDrag.dy}
+ else{const[ox,oy]=calDrag.o;const w=Math.max(10,Math.abs(mx-ox)),hh=$('lock').checked?w*F.h/F.w:Math.max(10,Math.abs(my-oy));b.w=w;b.h=hh;b.x=mx<ox?ox-w:ox;b.y=my<oy?oy-hh:oy}drawCal()};
+window.addEventListener('mouseup',()=>{calDrag=null});
+$('calok').onclick=()=>{imgBox=Object.assign({},calBox);$('cal').style.display='none';draw();autosave()};
+$('calcancel').onclick=()=>{$('cal').style.display='none'};$('calreset').onclick=()=>{calBox=defBox();drawCal()};
+
+// project file
+$('save').onclick=()=>{const d={version:2,cfg:cfgGet(),paths:paths,obstacles:obs,imgBox:imgBox,image:imgData};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'}));a.download='path_project.json';a.click()};
+$('loadbtn').onclick=()=>$('load').click();
+$('load').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const d=JSON.parse(r.result);loadProject(d)};r.readAsText(f);e.target.value=''};
+function loadProject(d){cfgSet(d.cfg||{});paths=(d.paths&&d.paths.length?d.paths:[newPath(1)]).map(norm);obs=d.obstacles||d.obs||[];sel=0;selPt=null;retKey='';layout();
+ if(d.image)loadImage(d.image,d.imgBox,()=>{ui();draw()});else{bgImg=null;imgData=null;imgBox=null}ui();draw();commit()}
+
+// simulator
+function* simulate(){
+ const s=startPose(),R={x:s.x,y:s.y,th:s.h,t:0,v:0},dt=0.02,A=num('ma')||600,MT=num('mt')||150,VM=num('ms')||300,LA=num('look')||100,MIN=60,TOL=num('ptol')||4,AL=num('atol')||3,LG=num('lgain'),SM=num('ssm')||1,DBD=num('sdb')*D2R;simState=R;simTimes=[];
+ function* hold(sec){R.v=0;for(let i=0;i<sec/dt;i++){R.t+=dt;yield}}
+ function* turnTo(target){R.v=0;while(Math.abs(wrap(target-R.th))>1){const e=wrap(target-R.th),w=Math.max(-MT,Math.min(MT,e*4));R.th+=w*dt;R.t+=dt;yield}}
+ function* line(len,rv,stop,st,vmax){let s=0;while(s<len-1){const rem=len-s;st.v=Math.min(st.v+A*dt,vmax,stop?Math.max(MIN,Math.sqrt(2*A*rem)):1e9);const d=Math.min(st.v*dt,rem),sg=rv?-1:1;
+   R.x+=sg*d*Math.cos(R.th*D2R);R.y+=sg*d*Math.sin(R.th*D2R);s+=d;R.t+=dt;R.v=sg*st.v;yield}if(stop){st.v=MIN;R.v=0}}
+ function* ops(P,pp,spd){const rv=P.reverse,list=P.mode=='arc'?filletOps(pp,P.radius||100):tankOps(pp),st={v:MIN},dflt=P.speed||VM,sg=rv?-1:1;
+  for(let k=0;k<list.length;k++){const o=list[k],last=k==list.length-1,vm=spd[o.seg]!=null?spd[o.seg]:dflt;
+   if(o.t=='line'){const dx=o.x1-R.x,dy=o.y1-R.y,len=Math.hypot(dx,dy);if(len<2)continue;const b=Math.atan2(dy,dx)*R2D+(rv?180:0),er=Math.abs(wrap(b-R.th));
+    if((o.turn&&er>1)||er>AL){yield* turnTo(b);st.v=MIN}yield* line(len,rv,o.turn||last,st,vm)}
+   else{if(o.re<20){yield* turnTo(R.th+o.dphi*R2D);st.v=MIN;continue}
+    const v=Math.max(40,Math.min(vm,MT*D2R*o.re)),len=o.re*Math.abs(o.dphi);let s=0;st.v=v;
+    while(s<len){const d=Math.min(v*dt,len-s);R.x+=sg*d*Math.cos(R.th*D2R);R.y+=sg*d*Math.sin(R.th*D2R);R.th+=Math.sign(o.dphi)*d/o.re*R2D;s+=d;R.t+=dt;R.v=sg*v;yield}}}R.v=0}
+ function* spl(P,sub,spd){const sk=splineK(sub,P.smoothing,15),c=sk.c,kn=sk.k,n=c.length,rev=P.reverse,sg=rev?-1:1,dflt=P.speed||VM,cum=[0];
+  for(let i=1;i<n;i++)cum.push(cum[i-1]+Math.hypot(c[i][0]-c[i-1][0],c[i][1]-c[i-1][1]));
+  const kk=Math.min(3,n-1),br=Math.atan2(c[kk][1]-c[0][1],c[kk][0]-c[0][0])*R2D+(rev?180:0);if(Math.abs(wrap(br-R.th))>AL)yield* turnTo(br);
+  let idx=0,v=MIN,seg=0,ofl=0,be=1e9;
+  while(true){let best=idx,bd=1e9;for(let i=idx;i<Math.min(idx+15,n);i++){const d=Math.hypot(c[i][0]-R.x,c[i][1]-R.y);if(d<bd){bd=d;best=i}}idx=best;
+   while(seg+1<kn.length-1&&idx>=kn[seg+1])seg++;const vmax=spd[seg]!=null?spd[seg]:dflt;
+   const rem=cum[n-1]-cum[idx]+bd;if(rem<TOL)break;if(idx>=n-2){if(rem<be)be=rem;else if(rem>be+8)break}const Lk=Math.max(LA,LG*v);let j=idx;while(j<n-1&&cum[j]-cum[idx]<Lk)j++;
+   const th=R.th*D2R+(rev?Math.PI:0);let al=Math.atan2(c[j][1]-R.y,c[j][0]-R.x)-th;al=Math.atan2(Math.sin(al),Math.cos(al));
+   let kap=2*Math.sin(al)/Math.max(30,Math.hypot(c[j][0]-R.x,c[j][1]-R.y));if(Math.abs(al)<DBD)kap=0;v=Math.min(v+A*dt,vmax,Math.max(MIN,Math.sqrt(2*A*rem)));if(Math.abs(kap)>1e-6)v=Math.min(v,Math.max(MIN,(MT*D2R)/Math.abs(kap)));
+   const om=Math.max(-MT,Math.min(MT,v*kap*R2D));ofl+=SM*(om-ofl);R.x+=sg*v*dt*Math.cos(R.th*D2R);R.y+=sg*v*dt*Math.sin(R.th*D2R);R.th+=ofl*dt;R.t+=dt;R.v=sg*v;yield}R.v=0}
+ function* cpSim(cp){if(cp.face!==''&&cp.face!==undefined)yield* turnTo(parseFloat(cp.face));yield* hold(0.8)}
+ const all=allPaths();
+ for(let pi=0;pi<all.length;pi++){const P=all[pi],pp=coordsOf(P,pi);if(pp.length<2)continue;const meta=metaOf(P);let a=0;
+  for(const b of meta.br.concat([pp.length-1])){const sub=pp.slice(a,b+1),spd=meta.speeds.slice(a,b+1);
+   if(P.mode&&P.mode!=='spline')yield* ops(P,sub,spd);else yield* spl(P,sub,spd);
+   if(b<pp.length-1){const q=P.pts[b-1];if(q.cp)yield* cpSim(q.cp);if(q.act)yield* hold(q.atime||0)}a=b}
+  if(P.endHeading!=='')yield* turnTo(parseFloat(P.endHeading));
+  const lp=P.pts[P.pts.length-1];if(lp&&lp.cp)yield* cpSim(lp.cp);if(lp&&P.action)yield* hold(lp.atime||0);
+  simTimes.push([P.name,R.t])}
+}
+function record(){const g=simulate();frames=[];let n=0;while(!g.next().done&&n++<600000)frames.push({x:simState.x,y:simState.y,th:simState.th,t:simState.t,v:simState.v});
+ if(!frames.length)frames.push({x:num('sx'),y:num('sy'),th:num('sh'),t:0,v:0});$('scrub').max=frames.length-1;showEstimate()}
+function showEstimate(){let prev=0,h='';simTimes.forEach(([nm,t])=>{h+=nm+': '+(t-prev).toFixed(1)+' s<br>';prev=t});const tot=frames&&frames.length?frames[frames.length-1].t:0;
+ $('estout').innerHTML=h+'Total: '+tot.toFixed(1)+' s'+(tot>150?' (over 150 s)':' (within 150 s)')+'<br>Turns, stops and actions are included. Real robots are usually slower.'}
+$('est').onclick=()=>{record();draw()};
+$('play').onclick=()=>{if(!frames)record();showSim=true;if(fi>=frames.length-1)fi=0;playing=true};
+$('pause').onclick=()=>{playing=false};
+$('stop').onclick=()=>{playing=false;showSim=false;fi=0;$('scrub').value=0;draw()};
+$('sb').onclick=()=>{if(!frames)record();showSim=true;playing=false;fi=Math.max(0,fi-25);$('scrub').value=fi;draw()};
+$('sf').onclick=()=>{if(!frames)record();showSim=true;playing=false;fi=Math.min(frames.length-1,fi+25);$('scrub').value=fi;draw()};
+$('scrub').oninput=()=>{if(!frames)record();showSim=true;playing=false;fi=parseFloat($('scrub').value);draw()};
+function tick(ts){if(playing&&frames&&frames.length){const d=lastTs?ts-lastTs:16;fi+=(num('sim')||1)*d/20;if(fi>=frames.length-1){fi=frames.length-1;playing=false}$('scrub').value=fi;draw()}lastTs=ts;requestAnimationFrame(tick)}
+
+// export
+const py=s=>String(s).replace(/[^\w]/g,'_');
+function gen(){const s=startPose(),L=[],d=Math.round,all=allPaths(),sens=$('sport').value;
+ L.push('from pybricks.hubs import PrimeHub',sens?'from pybricks.pupdevices import Motor, UltrasonicSensor':'from pybricks.pupdevices import Motor','from pybricks.parameters import Port, Direction','from planner import Robot, Path','','hub = PrimeHub()');
+ if(sens)L.push(`sonic = UltrasonicSensor(Port.${sens})`);
+ L.push('',`robot = Robot(`,'    hub,',`    left=(Port.${$('lp').value}, Direction.${$('ld').value}),`,`    right=(Port.${$('rp').value}, Direction.${$('rd').value}),`,
+  `    wheel_diameter=${num('wd')},`,`    axle_track=${num('at')},`,`    use_gyro=${$('gy').checked?'True':'False'},`,`    odometry=${$('od').checked?'True':'False'},`,
+  `    max_speed=${num('ms')},`,`    max_accel=${num('ma')},`,`    max_turn_rate=${num('mt')},`,`    stall_detect=${$('stall').checked?'True':'False'},`,`    announce=${$('announce').checked?'True':'False'},`,`    tolerance=${num('ptol')||4},`,`    align_tol=${num('atol')||3},`,`    arc_tol=${num('ctol')||1},`,`    settle=${$('settle').checked?'True':'False'},`,`    lookahead=${num('look')||100},`,`    look_gain=${num('lgain')},`,`    steer_smooth=${num('ssm')||1},`,`    steer_deadband=${num('sdb')},`,')','',`robot.set_pose(${d(s.x)}, ${d(s.y)}, ${d(s.h)})`,'');
+ const acts=new Set();all.forEach(p=>{if(p.action)acts.add(py(p.action));p.pts.forEach((q,k)=>{if(q.act&&k<p.pts.length-1)acts.add(py(q.act))})});
+ acts.forEach(a=>L.push(`def ${a}():`,'    pass',''));
+ L.push('PATHS = {');
+ all.forEach((p,i)=>{const pp=coordsOf(p,i),meta=metaOf(p),n=pp.length;L.push(`    "${py(p.name)}": Path(`,`        points=[${pp.map(q=>`(${d(q[0])}, ${d(q[1])})`).join(', ')}],`);
+  if(p.endHeading!=='')L.push(`        end_heading=${d(parseFloat(p.endHeading))},`);
+  L.push(`        speed=${p.speed},`);if(p.mode==='spline')L.push(`        smoothing=${p.smoothing},`);else{L.push(`        mode="${p.mode}",`);if(p.mode==='arc')L.push(`        radius=${p.radius},`)}
+  if(p.reverse)L.push('        reverse=True,');
+  if(meta.speeds.some(v=>v!==null))L.push(`        speeds=[${meta.speeds.map(v=>v===null?'None':d(v)).join(', ')}],`);
+  const stops=[],ac=[],cps=[];p.pts.forEach((q,k)=>{const idx=k+1,interior=idx<n-1;if(q.stop&&interior)stops.push(idx);if(q.act&&interior)ac.push(`${idx}: ${py(q.act)}`);
+   if(q.cp){const c=q.cp,f=[];if(c.face!=='')f.push(`"face": ${d(c.face)}`);f.push(`"axis": "${c.axis}"`,`"value": ${d(c.value)}`);if(c.heading!=='')f.push(`"heading": ${d(c.heading)}`);f.push(`"speed": ${c.speed}`,`"timeout": ${c.timeout}`);
+    if(c.type=='sensor')f.push('"sensor": sonic',`"distance_mm": ${c.dist}`);cps.push(`${idx}: {${f.join(', ')}}`)}});
+  if(stops.length)L.push(`        stops=[${stops.join(', ')}],`);if(ac.length)L.push(`        actions={${ac.join(', ')}},`);if(cps.length)L.push(`        checkpoints={${cps.join(', ')}},`);L.push('    ),')});
+ L.push('}','','SEQUENCE = [');all.forEach(p=>L.push(`    ("${py(p.name)}", ${p.action?py(p.action):'None'}),`));L.push(']','','if robot.run_sequence(PATHS, SEQUENCE):','    robot.signal_done()','','# Or pick with hub buttons (LEFT/RIGHT cycle, press both to run; 0 = all):','# robot.select_with_buttons(PATHS, SEQUENCE)');
+ if(sens===''&&all.some(p=>p.pts.some(q=>q.cp&&q.cp.type=='sensor')))L.unshift('# WARNING: a checkpoint uses the ultrasonic sensor but no sensor port is selected in Setup.','');
+ $('out').value=L.join('\n')}
+$('gen').onclick=gen;$('copy').onclick=()=>{gen();navigator.clipboard.writeText($('out').value)};
+$('dl').onclick=()=>{gen();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('out').value],{type:'text/plain'}));a.download='main.py';a.click()};
+
+// calibration and profiles
+$('calgen').onclick=()=>{$('calout').value=['from pybricks.hubs import PrimeHub','from pybricks.pupdevices import Motor','from pybricks.parameters import Port, Direction','from pybricks.robotics import DriveBase','from pybricks.tools import wait','',
+ 'hub = PrimeHub()',`left = Motor(Port.${$('lp').value}, Direction.${$('ld').value})`,`right = Motor(Port.${$('rp').value}, Direction.${$('rd').value})`,`db = DriveBase(left, right, ${num('wd')}, ${num('at')})`,'db.use_gyro(False)','db.settings(200, 400, 100, 200)','',
+ 'db.straight(500)','hub.speaker.beep()','wait(8000)  # measure the distance driven, then reposition','db.turn(360)','hub.speaker.beep()'].join('\n')};
+let calNew=null;$('calc').onclick=()=>{const wd=num('wd')*num('calD')/500,at=num('at')*360/(num('calA')||360);calNew={wd:wd,at:at};
+ $('calres').textContent='Suggested wheel diameter '+wd.toFixed(2)+' mm and axle track '+at.toFixed(2)+' mm. Apply the wheel value, re-run, then measure the spin; the track value is only valid with the corrected wheel.'};
+$('calapply').onclick=()=>{if(!calNew)return;$('wd').value=calNew.wd.toFixed(2);$('at').value=calNew.at.toFixed(2);commit();draw()};
+const PROF=['lp','ld','rp','rd','wd','at','bl','bw','sport','ms','ma','mt','gy','od','stall','announce'];
+function profs(){try{return JSON.parse(localStorage.getItem('plotterProfiles')||'{}')}catch(e){return{}}}
+function profUI(){const p=profs(),s=$('prof');s.innerHTML='';Object.keys(p).forEach(k=>{const o=document.createElement('option');o.value=o.text=k;s.add(o)})}
+$('psave').onclick=()=>{const n=$('pname').value.trim();if(!n)return;const p=profs(),c={};PROF.forEach(i=>c[i]=$(i).type=='checkbox'?$(i).checked:$(i).value);p[n]=c;try{localStorage.setItem('plotterProfiles',JSON.stringify(p))}catch(e){}profUI();$('prof').value=n};
+$('pload').onclick=()=>{const c=profs()[$('prof').value];if(!c)return;cfgSet(c);commit();ui();draw()};
+$('pdel').onclick=()=>{const p=profs();delete p[$('prof').value];try{localStorage.setItem('plotterProfiles',JSON.stringify(p))}catch(e){}profUI()};
+
+// tabs and search
+let curTab='setup';
+function filt(){const q=$('q').value.trim().toLowerCase();document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t==curTab&&!q));
+ document.querySelectorAll('label.hit').forEach(l=>l.classList.remove('hit'));
+ document.querySelectorAll('.sec').forEach(s=>{if(!q){s.style.display=s.dataset.tab==curTab?'':'none';return}
+  const labs=[...s.querySelectorAll('label,button,summary,.hint')],m=labs.filter(l=>l.textContent.toLowerCase().includes(q));
+  s.style.display=m.length?'':'none';if(m.length){s.open=true;m.forEach(l=>{if(l.tagName=='LABEL')l.classList.add('hit')})}})}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{curTab=b.dataset.t;$('q').value='';filt()});
+$('q').oninput=filt;
+
+
+const PLANNER_SRC="try:\n    import gc\nexcept ImportError:\n    gc = None\nfrom math import sin, cos, tan, atan2, sqrt, pi, radians, degrees, ceil\nfrom pybricks.parameters import Button, Icon\nfrom pybricks.pupdevices import Motor\nfrom pybricks.robotics import DriveBase\nfrom pybricks.tools import wait, StopWatch\n\n\ndef _collect():\n    if gc:\n        gc.collect()\n\n\nclass StallError(Exception):\n    pass\n\n\ndef _wrap(a):\n    while a > 180:\n        a -= 360\n    while a <= -180:\n        a += 360\n    return a\n\n\nclass Path:\n    def __init__(self, points, end_heading=None, speed=None, smoothing=0.5, reverse=False, step=15,\n                 mode=\"spline\", radius=100, speeds=None, stops=None, actions=None, checkpoints=None):\n        self.points = points\n        self.end_heading = end_heading\n        self.speed = speed\n        self.smoothing = smoothing\n        self.reverse = reverse\n        self.step = step\n        self.mode = mode\n        self.radius = radius\n        self.speeds = speeds\n        self.stops = stops\n        self.actions = actions\n        self.checkpoints = checkpoints\n        self.cx = None\n        self.cy = None\n        self.cum = None\n        self.knots = None\n\n    def build(self):\n        if self.cx is not None:\n            return\n        _collect()\n        p = self.points\n        n = len(p)\n        s = self.smoothing\n        tans = []\n        for i in range(n):\n            if i == 0:\n                dx, dy, k = p[1][0] - p[0][0], p[1][1] - p[0][1], 2 * s\n            elif i == n - 1:\n                dx, dy, k = p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], 2 * s\n            else:\n                dx, dy, k = p[i + 1][0] - p[i - 1][0], p[i + 1][1] - p[i - 1][1], s\n            tans.append((dx * k, dy * k))\n        ms = []\n        total = 1\n        for i in range(n - 1):\n            chord = sqrt((p[i + 1][0] - p[i][0]) ** 2 + (p[i + 1][1] - p[i][1]) ** 2)\n            m = max(2, int(ceil(chord / self.step)))\n            ms.append(m)\n            total += m\n        cx = [0] * total\n        cy = [0] * total\n        cum = [0] * total\n        cx[0] = int(p[0][0] * 16)\n        cy[0] = int(p[0][1] * 16)\n        px, py, run = p[0][0], p[0][1], 0.0\n        knots = [0]\n        k = 0\n        for i in range(n - 1):\n            a, b = p[i], p[i + 1]\n            m0, m1 = tans[i], tans[i + 1]\n            for j in range(1, ms[i] + 1):\n                t = j / ms[i]\n                t2, t3 = t * t, t * t * t\n                h00, h10, h01, h11 = 2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, -2 * t3 + 3 * t2, t3 - t2\n                k += 1\n                x = h00 * a[0] + h10 * m0[0] + h01 * b[0] + h11 * m1[0]\n                y = h00 * a[1] + h10 * m0[1] + h01 * b[1] + h11 * m1[1]\n                run += sqrt((x - px) ** 2 + (y - py) ** 2)\n                px, py = x, y\n                cx[k] = int(x * 16)\n                cy[k] = int(y * 16)\n                cum[k] = int(run * 16)\n            knots.append(k)\n        self.cx, self.cy, self.cum, self.knots = cx, cy, cum, knots\n\n\nclass Robot:\n    def __init__(self, hub, left, right, wheel_diameter, axle_track, use_gyro=True, odometry=True,\n                 max_speed=300, max_accel=600, max_turn_rate=150, lookahead=100, min_speed=60, tolerance=4,\n                 stall_detect=False, announce=False, align_tol=3, arc_tol=1, settle=True,\n                 steer_smooth=1.0, steer_deadband=0.0, look_gain=0.8):\n        self.hub = hub\n        self.lm = Motor(left[0], left[1])\n        self.rm = Motor(right[0], right[1])\n        self.db = DriveBase(self.lm, self.rm, wheel_diameter, axle_track)\n        self.db.use_gyro(use_gyro)\n        self.db.settings(max_speed, max_accel, max_turn_rate, max_turn_rate * 4)\n        self.odometry = odometry\n        self.max_speed = max_speed\n        self.max_accel = max_accel\n        self.max_turn_rate = max_turn_rate\n        self.lookahead = lookahead\n        self.min_speed = min_speed\n        self.tol = tolerance\n        self.stall_detect = stall_detect\n        self.announce = announce\n        self.align_tol = align_tol\n        self.arc_tol = arc_tol\n        self.settle = settle\n        self.steer_smooth = steer_smooth\n        self.steer_deadband = steer_deadband\n        self.look_gain = look_gain\n        self.x = 0.0\n        self.y = 0.0\n        self.theta = 0.0\n        self._d = 0\n        self._h0 = 0\n        self._v = min_speed\n        self.set_pose(0, 0, 0)\n\n    def set_pose(self, x, y, heading):\n        self.x, self.y, self.theta = x, y, heading\n        self._d = self.db.distance()\n        self._h0 = heading + self.db.angle()\n\n    def pose(self):\n        self._sync()\n        return self.x, self.y, _wrap(self.theta)\n\n    def _sync(self):\n        d = self.db.distance()\n        th = self._h0 - self.db.angle()\n        dd = d - self._d\n        mid = radians((self.theta + th) / 2)\n        self.x += dd * cos(mid)\n        self.y += dd * sin(mid)\n        self.theta = th\n        self._d = d\n\n    def _halt(self):\n        b = getattr(self.db, \"brake\", None)\n        if b:\n            b()\n        else:\n            self.db.stop()\n\n    def _check(self):\n        if self.stall_detect and self.db.stalled():\n            self.db.stop()\n            self.signal_done(False)\n            raise StallError()\n\n    def straight(self, mm):\n        self._sync()\n        self.db.straight(mm)\n        self._sync()\n\n    def turn_to(self, heading):\n        self._sync()\n        self.db.turn(-_wrap(heading - self.theta))\n        self._sync()\n\n    def drive_to(self, x, y, speed=None, reverse=False):\n        self._sync()\n        self.follow(Path([(self.x, self.y), (x, y)], speed=speed, reverse=reverse))\n\n    def follow(self, path, speed=None):\n        n = len(path.points)\n        br = set()\n        for k in (path.stops or []):\n            br.add(k)\n        for k in (path.actions or {}):\n            br.add(k)\n        for k in (path.checkpoints or {}):\n            br.add(k)\n        br = sorted([k for k in br if 0 < k < n - 1])\n        a = 0\n        for b in br + [n - 1]:\n            last = b == n - 1\n            sub = Path(path.points[a:b + 1], end_heading=path.end_heading if last else None,\n                       speed=path.speed, smoothing=path.smoothing, reverse=path.reverse, step=path.step,\n                       mode=path.mode, radius=path.radius,\n                       speeds=path.speeds[a:b + 1] if path.speeds else None)\n            self._follow_one(sub, speed)\n            if not last:\n                if path.checkpoints and b in path.checkpoints:\n                    self._checkpoint(path.checkpoints[b])\n                if path.actions and b in path.actions:\n                    path.actions[b]()\n            a = b\n        if path.checkpoints and (n - 1) in path.checkpoints:\n            self._checkpoint(path.checkpoints[n - 1])\n\n    def _vs(self, path, seg, dflt, use_seg):\n        if use_seg and path.speeds and seg < len(path.speeds) and path.speeds[seg] is not None:\n            return path.speeds[seg]\n        return dflt\n\n    def _follow_one(self, path, speed=None):\n        use_seg = speed is None\n        if path.mode != \"spline\":\n            return self._follow_ops(path, speed or path.speed or self.max_speed, use_seg)\n        path.build()\n        cx, cy, cum, kn = path.cx, path.cy, path.cum, path.knots\n        n = len(cx)\n        dflt = speed or path.speed or self.max_speed\n        sgn = -1 if path.reverse else 1\n        self._sync()\n        if not self.odometry:\n            self.x, self.y = cx[0] / 16, cy[0] / 16\n        k = min(3, n - 1)\n        bearing = degrees(atan2(cy[k] - cy[0], cx[k] - cx[0])) + (180 if path.reverse else 0)\n        if abs(_wrap(bearing - self.theta)) > self.align_tol:\n            self.turn_to(bearing)\n        idx = 0\n        seg = 0\n        v = self.min_speed\n        clock = StopWatch()\n        last = clock.time()\n        L = self.lookahead\n        omega_f = 0.0\n        best_end = 1e9\n        while True:\n            self._sync()\n            self._check()\n            best, bd = idx, 1e9\n            for i in range(idx, min(idx + 15, n)):\n                d = sqrt((cx[i] / 16 - self.x) ** 2 + (cy[i] / 16 - self.y) ** 2)\n                if d < bd:\n                    bd, best = d, i\n            idx = best\n            while seg + 1 < len(kn) - 1 and idx >= kn[seg + 1]:\n                seg += 1\n            vmax = self._vs(path, seg, dflt, use_seg)\n            rem = (cum[-1] - cum[idx]) / 16 + bd\n            if rem < self.tol:\n                break\n            if idx >= n - 2:\n                if rem < best_end:\n                    best_end = rem\n                elif rem > best_end + 8:\n                    break\n            Lk = max(L, self.look_gain * v)\n            j = idx\n            while j < n - 1 and (cum[j] - cum[idx]) / 16 < Lk:\n                j += 1\n            tx, ty = cx[j] / 16, cy[j] / 16\n            th = radians(self.theta) + (pi if path.reverse else 0)\n            alpha = atan2(ty - self.y, tx - self.x) - th\n            alpha = atan2(sin(alpha), cos(alpha))\n            kappa = 2 * sin(alpha) / max(30.0, sqrt((tx - self.x) ** 2 + (ty - self.y) ** 2))\n            if abs(alpha) < radians(self.steer_deadband):\n                kappa = 0\n            now = clock.time()\n            dt = max(0.005, (now - last) / 1000)\n            last = now\n            v = min(v + self.max_accel * dt, vmax, max(self.min_speed, sqrt(2 * self.max_accel * rem)))\n            if abs(kappa) > 1e-6:\n                v = min(v, max(self.min_speed, radians(self.max_turn_rate) / abs(kappa)))\n            omega = max(-self.max_turn_rate, min(self.max_turn_rate, degrees(v * kappa)))\n            omega_f += self.steer_smooth * (omega - omega_f)\n            self.db.drive(sgn * v, -omega_f)\n            wait(20)\n        self._halt()\n        self._sync()\n        if self.settle:\n            th = radians(self.theta)\n            along = (cx[n - 1] / 16 - self.x) * cos(th) + (cy[n - 1] / 16 - self.y) * sin(th)\n            if abs(along) > 2:\n                self.db.straight(along)\n                self._sync()\n        path.cx = path.cy = path.cum = None\n        _collect()\n        if path.end_heading is not None:\n            self.turn_to(path.end_heading)\n\n    def _ops(self, path):\n        pts = path.points\n        n = len(pts)\n        ops = []\n        if path.mode == \"tank\":\n            for i in range(1, n):\n                ops.append((\"line\", pts[i][0], pts[i][1], True, i - 1))\n            return ops\n        r = path.radius\n        for i in range(1, n - 1):\n            ax, ay = pts[i - 1]\n            px, py = pts[i]\n            bx, by = pts[i + 1]\n            l1 = sqrt((px - ax) ** 2 + (py - ay) ** 2)\n            l2 = sqrt((bx - px) ** 2 + (by - py) ** 2)\n            if l1 < 1 or l2 < 1:\n                continue\n            ux, uy = (px - ax) / l1, (py - ay) / l1\n            wx, wy = (bx - px) / l2, (by - py) / l2\n            phi = atan2(ux * wy - uy * wx, ux * wx + uy * wy)\n            if abs(phi) < 0.02:\n                continue\n            t = min(r * tan(abs(phi) / 2), 0.5 * min(l1, l2))\n            re = t / tan(abs(phi) / 2)\n            ops.append((\"line\", px - ux * t, py - uy * t, False, i - 1))\n            ops.append((\"arc\", re, degrees(phi), i - 1))\n        ops.append((\"line\", pts[-1][0], pts[-1][1], True, n - 2))\n        return ops\n\n    def _line(self, dist, vmax, sgn, stop):\n        d0 = self.db.distance()\n        clock = StopWatch()\n        last = clock.time()\n        cur = self._v\n        while True:\n            self._check()\n            rem = dist - abs(self.db.distance() - d0)\n            if rem <= (1 if stop else 0):\n                break\n            now = clock.time()\n            dt = max(0.005, (now - last) / 1000)\n            last = now\n            cur = min(cur + self.max_accel * dt, vmax)\n            if stop:\n                cur = min(cur, max(self.min_speed, sqrt(2 * self.max_accel * rem)))\n            self.db.drive(sgn * cur, 0)\n            wait(10)\n        self._v = cur\n        if stop:\n            self._halt()\n            self._v = self.min_speed\n            if self.settle:\n                left = dist - abs(self.db.distance() - d0)\n                if abs(left) > 2:\n                    self.db.straight(sgn * left)\n        self._sync()\n\n    def _arc(self, re, phi, vmax, sgn):\n        self._sync()\n        if re < 20:\n            self.db.stop()\n            self.turn_to(self.theta + phi)\n            self._v = self.min_speed\n            return\n        v = max(40, min(vmax, radians(self.max_turn_rate) * re))\n        s = 1 if phi > 0 else -1\n        target = self.theta + phi\n        self.db.drive(sgn * v, -s * degrees(v / re))\n        while True:\n            self._check()\n            self._sync()\n            if (target - self.theta) * s <= self.arc_tol:\n                break\n            wait(10)\n        self._v = v\n\n    def _follow_ops(self, path, vmax, use_seg=True):\n        sgn = -1 if path.reverse else 1\n        self._sync()\n        if not self.odometry:\n            self.x, self.y = path.points[0]\n        self._v = self.min_speed\n        for op in self._ops(path):\n            if op[0] == \"arc\":\n                self._arc(op[1], op[2], self._vs(path, op[3], vmax, use_seg), sgn)\n                continue\n            self._sync()\n            dx, dy = op[1] - self.x, op[2] - self.y\n            dist = sqrt(dx * dx + dy * dy)\n            if dist < 2:\n                continue\n            b = degrees(atan2(dy, dx)) + (180 if path.reverse else 0)\n            if op[3] and abs(_wrap(b - self.theta)) > 1 or abs(_wrap(b - self.theta)) > self.align_tol:\n                self._halt()\n                self.turn_to(b)\n                self._v = self.min_speed\n            self._line(dist, self._vs(path, op[4], vmax, use_seg), sgn, op[3])\n        if path.end_heading is not None:\n            self.turn_to(path.end_heading)\n\n    def square_against_wall(self, axis=\"x\", value=0, heading=None, speed=-100, timeout=1500,\n                            sensor=None, distance_mm=None):\n        clock = StopWatch()\n        self.db.drive(speed, 0)\n        while clock.time() < timeout:\n            if sensor is not None:\n                if sensor.distance() <= distance_mm:\n                    break\n            elif self.db.stalled():\n                break\n            wait(10)\n        self.db.stop()\n        self._sync()\n        if axis == \"x\":\n            self.x = value\n        else:\n            self.y = value\n        if heading is not None:\n            self._h0 = heading + self.db.angle()\n            self.theta = heading\n\n    def _checkpoint(self, cp):\n        if cp.get(\"face\") is not None:\n            self.turn_to(cp[\"face\"])\n        self.square_against_wall(cp.get(\"axis\", \"x\"), cp.get(\"value\", 0), cp.get(\"heading\"),\n                                 cp.get(\"speed\", -100), cp.get(\"timeout\", 1500),\n                                 cp.get(\"sensor\"), cp.get(\"distance_mm\"))\n\n    def run_sequence(self, paths, sequence):\n        for k, item in enumerate(sequence):\n            name, action = item\n            _collect()\n            if self.announce:\n                self.hub.display.number(k + 1)\n                self.hub.speaker.beep(660, 80)\n            try:\n                self.follow(paths[name])\n            except StallError:\n                return False\n            if action:\n                action()\n            if self.announce:\n                self.hub.speaker.beep(880, 80)\n        return True\n\n    def select_with_buttons(self, paths, sequence):\n        n = len(sequence)\n        i = 0\n        while True:\n            self.hub.display.number(i)\n            b = self.hub.buttons.pressed()\n            if Button.LEFT in b and Button.RIGHT in b:\n                break\n            if Button.RIGHT in b:\n                i = (i + 1) % (n + 1)\n                wait(250)\n            elif Button.LEFT in b:\n                i = (i - 1) % (n + 1)\n                wait(250)\n            wait(20)\n        wait(500)\n        return self.run_sequence(paths, sequence if i == 0 else [sequence[i - 1]])\n\n    def signal_done(self, ok=True):\n        self.hub.display.icon(Icon.TRUE if ok else Icon.FALSE)\n        self.hub.speaker.beep(880 if ok else 220, 200)\n";
+function dlText(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;a.click()}
+function deployCmd(){const n=$('hubname').value.trim();return 'pybricksdev run ble '+(n?'--name "'+n+'" ':'')+($('nostart').checked?'--no-start ':'')+'main.py'}
+function showCmd(){$('cmdout').value=deployCmd()}
+$('hubname').oninput=showCmd;$('nostart').onchange=showCmd;
+$('dlboth').onclick=()=>{gen();dlText('main.py',$('out').value);setTimeout(()=>dlText('planner.py',PLANNER_SRC),400);showCmd()};
+$('cmdcopy').onclick=()=>{showCmd();navigator.clipboard.writeText($('cmdout').value)};
+showCmd();
+
+// Bluetooth deploy
+const hubLink=(typeof HubLink!=='undefined')?new HubLink():null;let hubBusy=false;
+function clog(t){const c=$('hubcon');c.value+=t+(t.endsWith('\n')?'':'\n');c.scrollTop=c.scrollHeight}
+function hubUI(){const c=!!(hubLink&&hubLink.connected);$('hconn').textContent=c?'Disconnect ('+hubLink.name+')':'Connect hub';
+ $('hplay').disabled=!c||hubBusy;$('hstop').disabled=!c;$('hplay').style.background=(c&&!hubBusy)?'#c9a400':'';$('hplay').style.color=(c&&!hubBusy)?'#000':'';$('hstop').style.background=c?'#b33':''}
+if(!hubLink){$('hmsg').textContent='hub.js and compile.js must sit next to this page.';$('hconn').disabled=true}
+else if(!HubLink.supported()){$('hmsg').textContent='Web Bluetooth is not available in this browser. Use Chrome or Edge.';$('hconn').disabled=true}
+else if(location.protocol==='file:')$('hmsg').textContent='Opened from a file. Run "python -m http.server" in this folder and open http://localhost:8000/path_plotter.html. The vendor/mpy-cross/ files (index.js and mpy-cross-v6.wasm) must be in this folder too.';
+if(hubLink){hubLink.onState=hubUI;hubLink.onOutput=t=>clog(t);hubLink.onRunning=r=>clog(r?'[program running]':'[program stopped]');
+ $('hconn').onclick=async()=>{try{if(hubLink.connected){hubLink.disconnect();clog('Disconnected.')}else{clog('Choose a hub...');const ok=await hubLink.connect();if(ok)clog('Connected to '+hubLink.name+(hubLink.fw?' (firmware '+hubLink.fw+')':'')+'. Max write '+hubLink.maxChar+', max program '+hubLink.maxProg+' bytes.');}}catch(e){clog('Error: '+e.message)}hubUI()};
+ $('hstop').onclick=async()=>{try{await hubLink.stop()}catch(e){clog('Error: '+e.message)}};
+ $('hplay').onclick=async()=>{hubBusy=true;hubUI();try{gen();clog('Compiling... (planner.py '+PLANNER_SRC.length+' characters)');const blob=await compileProgram($('out').value,{planner:PLANNER_SRC});clog('Uploading '+blob.length+' bytes...');await hubLink.downloadAndRun(blob);clog('Started.')}catch(e){clog('Error: '+e.message)}hubBusy=false;hubUI()};
+ hubUI()}
+
+// init
+(function init(){profUI();layout();try{const sv=localStorage.getItem('plotterProject');if(sv){const d=JSON.parse(sv);cfgSet(d.cfg||{});paths=(d.paths&&d.paths.length?d.paths:[newPath(1)]).map(norm);obs=d.obs||[];layout();
+  const im=localStorage.getItem('plotterImage');if(im)loadImage(im,d.imgBox,()=>draw());$('as').textContent='Restored auto-saved project'}}catch(e){}
+ ui();draw();curS=stateJSON();requestAnimationFrame(tick)})();
+</script></body></html>
