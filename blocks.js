@@ -65,7 +65,12 @@ const expr = (t, m, a, k, o) => mk(t, m, a, k, {output:o || null});
 
 const DIRS = [['\u21BB','CW'],['\u21BA','CCW']];
 const ARROWS = [['\u2191','F'],['\u2193','B'],['\u2190','L'],['\u2192','R']];
-const UNITS = [['rotations','rotations'],['degrees','degrees'],['cm','cm'],['seconds','seconds']];
+const unitOpts = (...a) => a.map(x => [x, x]);
+// The first unit is the default (and what older saved blocks without a unit used)
+const UNITS = unitOpts('rotations','degrees','radians','cm','in','seconds');
+const ANGLE_UNITS = unitOpts('degrees','rotations','radians','cm','in');
+const SPEED_UNITS = unitOpts('deg/s','%','rpm');
+const TURN_UNITS = unitOpts('degrees','radians');
 const COLORS = [['red','RED'],['orange','ORANGE'],['yellow','YELLOW'],['green','GREEN'],['cyan','CYAN'],
   ['blue','BLUE'],['violet','VIOLET'],['magenta','MAGENTA'],['white','WHITE'],['black','BLACK'],['none','NONE']];
 const ICONS = [['happy','HAPPY'],['sad','SAD'],['heart','HEART'],['pause','PAUSE'],['up','UP'],['down','DOWN'],
@@ -90,18 +95,18 @@ Blockly.Blocks['program_start'] = { init() { this.jsonInit({type:'program_start'
 stmt('wait_button', 'wait until button %1 pressed', [dd('BTN', BUTTONS)], 'events');
 
 // Motors
-stmt('motor_run_for', '%1 run %2 for %3 rotations', [portF(), dd('DIR',DIRS), numIn('ROT')], 'motors');
-stmt('motor_go_to', '%1 go %2 to position %3', [portF(), dd('PATH',[['shortest path','SHORT'],['clockwise','CW'],['counterclockwise','CCW']]), numIn('POS')], 'motors');
+stmt('motor_run_for', '%1 run %2 for %3 %4', [portF(), dd('DIR',DIRS), numIn('ROT'), dd('UNIT',UNITS)], 'motors');
+stmt('motor_go_to', '%1 go %2 to position %3 %4', [portF(), dd('PATH',[['shortest path','SHORT'],['clockwise','CW'],['counterclockwise','CCW']]), numIn('POS'), dd('UNIT',ANGLE_UNITS)], 'motors');
 stmt('motor_start', '%1 start motor %2', [portF(), dd('DIR',DIRS)], 'motors');
-stmt('motor_stop', '%1 stop motor', [portF()], 'motors');
+stmt('motor_stop', '%1 stop motor and %2', [portF(), dd('STOP',[['coast','COAST'],['brake','BRAKE'],['hold','HOLD']])], 'motors');
 stmt('motor_set_speed', '%1 set speed to %2 %', [portF(), numIn('SPD')], 'motors');
-expr('motor_position', '%1 position', [portF()], 'motors', 'Number');
-expr('motor_speed', '%1 speed', [portF()], 'motors', 'Number');
+expr('motor_position', '%1 position in %2', [portF(), dd('UNIT',ANGLE_UNITS)], 'motors', 'Number');
+expr('motor_speed', '%1 speed in %2', [portF(), dd('UNIT',SPEED_UNITS)], 'motors', 'Number');
 // Motors (Pybricks extras)
 stmt('motor_dc', '%1 start motor at power %2 %', [portF(), numIn('POW')], 'motors');
 stmt('motor_run_time', '%1 run at %2 % speed for %3 seconds', [portF(), numIn('SPD'), numIn('SEC')], 'motors');
 stmt('motor_hold', '%1 hold position', [portF()], 'motors');
-stmt('motor_reset', '%1 reset angle to %2', [portF(), numIn('ANG')], 'motors');
+stmt('motor_reset', '%1 reset angle to %2 %3', [portF(), numIn('ANG'), dd('UNIT',ANGLE_UNITS)], 'motors');
 stmt('motor_run_stalled', '%1 run until stalled', [portF()], 'motors');
 expr('motor_stalled', '%1 stalled?', [portF()], 'motors', 'Boolean');
 expr('motor_load', '%1 load %', [portF()], 'motors', 'Number');
@@ -109,12 +114,12 @@ expr('motor_load', '%1 load %', [portF()], 'motors', 'Number');
 // Movement
 stmt('move_for', 'move %1 for %2 %3', [dd('DIR',ARROWS), numIn('VAL'), dd('UNIT',UNITS)], 'movement');
 stmt('move_start', 'start moving %1', [dd('DIR',ARROWS)], 'movement');
-stmt('move_steer_for', 'move steering %1 for %2 %3', [numIn('STEER'), numIn('VAL'), dd('UNIT',[['rotations','rotations'],['seconds','seconds']])], 'movement');
+stmt('move_steer_for', 'move steering %1 for %2 %3', [numIn('STEER'), numIn('VAL'), dd('UNIT',UNITS)], 'movement');
 stmt('move_steer_start', 'start moving steering %1', [numIn('STEER')], 'movement');
 stmt('move_stop', 'stop moving', [], 'movement');
 stmt('move_set_speed', 'set movement speed to %1 %', [numIn('SPD')], 'movement');
 stmt('move_set_motors', 'set movement motors to %1 + %2', [portF('LEFT'), portF('RIGHT')], 'movement');
-stmt('move_set_cm', 'set 1 motor rotation to %1 cm', [numIn('CM')], 'movement');
+stmt('move_set_cm', 'set 1 motor rotation to %1 %2', [numIn('CM'), dd('UNIT',unitOpts('cm','in'))], 'movement');
 
 // Light
 stmt('light_icon_for', 'turn on %1 for %2 seconds', [dd('ICON',ICONS), numIn('SEC')], 'light');
@@ -145,11 +150,11 @@ stmt('ctl_stop', 'stop program', [], 'control');
 expr('sensor_color', '%1 color', [portF()], 'sensors', null);
 expr('sensor_is_color', '%1 color is %2', [portF(), dd('COLOR',COLORS)], 'sensors', 'Boolean');
 expr('sensor_reflect', '%1 reflected light', [portF()], 'sensors', 'Number');
-expr('sensor_distance', '%1 distance in cm', [portF()], 'sensors', 'Number');
+expr('sensor_distance', '%1 distance in %2', [portF(), dd('UNIT',unitOpts('cm','mm','in'))], 'sensors', 'Number');
 expr('sensor_force', '%1 force in N', [portF()], 'sensors', 'Number');
 expr('sensor_pressed', '%1 pressed?', [portF()], 'sensors', 'Boolean');
 expr('hub_button', '%1 button pressed?', [dd('BTN',BUTTONS)], 'sensors', 'Boolean');
-expr('hub_angle', '%1 angle', [dd('AXIS',[['pitch','PITCH'],['roll','ROLL'],['yaw','YAW']])], 'sensors', 'Number');
+expr('hub_angle', '%1 angle in %2', [dd('AXIS',[['pitch','PITCH'],['roll','ROLL'],['yaw','YAW']]), dd('UNIT',TURN_UNITS)], 'sensors', 'Number');
 expr('sensor_timer', 'timer', [], 'sensors', 'Number');
 stmt('sensor_reset_timer', 'reset timer', [], 'sensors');
 expr('color_value', 'color %1', [dd('COLOR',COLORS)], 'sensors', null);
@@ -161,7 +166,7 @@ stmt('pb_stop_button', 'set program stop button to %1', [dd('BTN',[
 stmt('pb_print', 'print %1', [anyIn('TEXT')], 'pybricks');
 stmt('pb_wait_ms', 'wait %1 ms', [numIn('MS')], 'pybricks');
 stmt('pb_shutdown', 'shut down hub', [], 'pybricks');
-stmt('pb_reset_heading', 'reset heading to %1', [numIn('ANG')], 'pybricks');
+stmt('pb_reset_heading', 'reset heading to %1 %2', [numIn('ANG'), dd('UNIT',TURN_UNITS)], 'pybricks');
 expr('pb_battery', 'battery voltage (mV)', [], 'pybricks', 'Number');
 expr('pb_is_up', 'hub %1 side is up?', [dd('SIDE',SIDES)], 'pybricks', 'Boolean');
 expr('pb_stationary', 'hub is stationary?', [], 'pybricks', 'Boolean');

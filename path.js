@@ -393,7 +393,8 @@ stmt('path_plan', 'run path plan %1', [{type:'field_plan', name:'PLAN', text:'{}
 const planInit = Blockly.Blocks['path_plan'].init;
 Blockly.Blocks['path_plan'].init = function () {
   planInit.call(this);
-  this.setTooltip('Click the pencil to plan paths in the Path Plotter. The robot drives them in order when this block runs.');
+  this.setTooltip('Click the pencil to plan paths in the Path Plotter. The robot drives them in order when this block runs. ' +
+    'An automatic return to start only runs in the last path plan of the program.');
 };
 
 // The robot setup and planner go in the header once (from the first plan); each block runs its own PATHS
@@ -404,8 +405,28 @@ G.forBlock['path_plan'] = (b) => {
   else if (v.header !== S.plan.header) S.warns.push('Path plans have different robot setups (ports, wheels or limits). The first plan\'s setup is used.');
   (v.warns || []).forEach(w => S.warns.push(w));
   // A My Block with the same name as a plotter action replaces the empty stub
-  const body = v.body.replace(/^def (\w+)\(\):\n    pass\n?/gm, (m, n) => Blockly.Procedures.getDefinition(n, b.workspace) ? '' : m);
+  // (compared by Python name too, so the My Block "grab arm" matches the plotter action grab_arm)
+  const pyNames = new Set(b.workspace.getTopBlocks(false).filter(x => /^procedures_def/.test(x.type)).map(x => {
+    const nm = x.getFieldValue('NAME');
+    return G.getProcedureName ? G.getProcedureName(nm) : G.nameDB_.getName(nm, 'PROCEDURE');
+  }));
+  let body = v.body.replace(/^def (\w+)\(\):\n    pass\n?/gm, (m, n) => pyNames.has(n) || Blockly.Procedures.getDefinition(n, b.workspace) ? '' : m);
+  // The plotter's automatic return route only runs for the last plan: with path, action, path the robot
+  // must not drive home before the blocks after this plan run
+  if (laterPlan(b)) body = body.replace(/^ {4}\("(return_to_start|go_to_end)", [^\n]*\),\n/gm, '');
   return PLAN_OPEN + JSON.stringify(v.state) + ' ----\n' + body.trim() + '\n' + PLAN_CLOSE + '\n';
+};
+// Is there another path plan with paths after this block (in the blocks that follow it, or inside them)?
+function laterPlan(b) {
+  const after = (n) => { for (; n; n = n.getNextBlock()) if (n.getDescendants(false).some(isPlan)) return true; return false; };
+  if (after(b.getNextBlock())) return true;
+  for (let p = b.getSurroundParent(); p; p = p.getSurroundParent()) if (after(p.getNextBlock())) return true;
+  return false;
+}
+const isPlan = (x) => {
+  if (x.type !== 'path_plan' || !x.isEnabled()) return false;
+  const s = parsePlan(x.getFieldValue('PLAN')).state;
+  return !!(s && (s.paths || []).some(p => p.pts && p.pts.length));
 };
 function planWarnings() {
   const ports = (S.plan.header.match(/Port\.[A-F]/g) || []).map(x => x.slice(5));

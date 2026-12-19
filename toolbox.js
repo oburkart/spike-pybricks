@@ -54,16 +54,3 @@ const CATS = [
     blk('xbox_connect'), blk('xbox_joystick'), blk('xbox_trigger'), blk('xbox_button'),
     blk('xbox_dpad'), blk('xbox_rumble',{POW:num(100),MS:num(200)})]}
 ];
-
-const EXAMPLE_XBOX = {blocks:{languageVersion:0, blocks:[{
-  type:'program_start', x:40, y:100, next:{block:{
-  type:'xbox_connect', next:{block:{
-  type:'pb_stop_button', fields:{BTN:'BLUETOOTH'}, next:{block:{
-  type:'controls_whileUntil', fields:{MODE:'WHILE'},
-  inputs:{
-    BOOL:{block:{type:'logic_boolean', fields:{BOOL:'TRUE'}}},
-    DO:{block:{type:'motor_dc', fields:{PORT:'A'},
-      inputs:{POW:{block:{type:'xbox_joystick', fields:{SIDE:'left', AXIS:'1'}}}},
-      next:{block:{type:'motor_dc', fields:{PORT:'B'},
-        inputs:{POW:{block:{type:'xbox_joystick', fields:{SIDE:'right', AXIS:'1'}}}}}}}}
-  }}}}}}}}]}};

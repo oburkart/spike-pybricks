@@ -231,6 +231,79 @@ body.view-home #home{display:block}
 .empty-art i:nth-child(3){background:#F04FB5;width:65%}
 @media (max-width:760px){.home-hero{flex-direction:column;align-items:flex-start}.hero-actions{flex-direction:row}#homeSearch{width:100%}}
 
+/* Tutorials: cards on the home page (tutorial.js) */
+.learn{margin:22px 6% 0;padding:16px 18px;background:#fff;border:1px solid #e3e7ee;border-radius:16px;box-shadow:0 4px 14px rgba(0,40,100,.05)}
+.learn-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.learn-title{flex:1;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;min-width:0}
+.learn-title b{font-size:18px;color:#2b3340}
+.learn-title span{font-size:12px;color:#7a8494}
+.learn-prog{display:flex;align-items:center;gap:8px;font-size:12px;color:#4a5260}
+.learn-prog i{display:block;width:140px;height:8px;border-radius:4px;background:#eef1f6;overflow:hidden}
+.learn-prog em{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#2DB84B,#7ed957);transition:width .4s}
+.learn-next{display:flex;align-items:center;gap:12px;margin-top:14px}
+.learn-next-lbl{flex:none;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#fff;background:#ffb000;border-radius:10px;padding:3px 9px}
+.learn-next .learn-card{flex:1}
+.learn-sections{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.learn-sec{border-radius:12px;background:#f7f9fc}
+.learn-sec summary{display:flex;align-items:center;gap:10px;padding:8px 12px;cursor:pointer;list-style:none;border-radius:12px}
+.learn-sec summary::-webkit-details-marker{display:none}
+.learn-sec summary::after{content:"▸";margin-left:auto;color:#9aa3b1;transition:transform .15s}
+.learn-sec[open] summary::after{transform:rotate(90deg)}
+.learn-sec summary:hover{background:#eef2f8}
+.sec-ico{width:30px;height:30px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--tc);font-size:16px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
+.learn-sec summary b{font-size:14px;color:#2b3340}
+.sec-count{font-size:11px;color:#7a8494;background:#fff;border:1px solid #e3e7ee;border-radius:10px;padding:1px 8px}
+.learn-sec .learn-list{padding:4px 12px 12px}
+.learn-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.learn-card{position:relative;display:flex;gap:12px;align-items:flex-start;text-align:left;background:#fff;border:1px solid #e3e7ee;border-left:5px solid var(--tc,#0090F5);border-radius:12px;
+  padding:12px 14px;font-family:inherit;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.learn-card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(0,40,100,.1)}
+.learn-card.big{padding:14px 18px;background:linear-gradient(100deg,#fff 60%,#fff8e1)}
+.learn-card.big .learn-ico{font-size:32px}
+.learn-card.done{background:#fbfdfb}
+.learn-ico{font-size:26px;line-height:1;width:34px;text-align:center;flex:none}
+.learn-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+.learn-body b{font-size:14px;color:#2b3340}
+.learn-sum{font-size:12px;color:#4a5260}
+.learn-meta{display:flex;align-items:center;gap:8px;font-size:11px;color:#7a8494}
+.lv{border-radius:8px;padding:1px 7px;font-weight:600}
+.lv-b{background:#e7f8ec;color:#17702f}.lv-i{background:#fff1dc;color:#9a5800}.lv-a{background:#efe9ff;color:#5b3fc4}
+.learn-done{position:absolute;top:8px;right:10px;width:20px;height:20px;border-radius:50%;background:#2DB84B;color:#fff;font-size:12px;line-height:20px;text-align:center}
+.tut-small{margin-top:6px;font-size:12px;color:#7a8494}
+.tut-nexttut{display:block;width:100%;margin-top:10px;border:0;border-radius:10px;padding:8px 10px;background:#ffc800;color:#222;font:600 12px "Segoe UI",Arial,sans-serif;cursor:pointer}
+.tut-nexttut:hover{background:#ffd633}
+.tut-nexttut[hidden]{display:none}
+
+/* Tutorials: coach card over the editor */
+#tutPanel{position:fixed;top:64px;right:24px;z-index:9000;width:320px;max-height:calc(100vh - 160px);overflow:auto;background:#fff;border:1px solid #dde2ea;
+  border-top:5px solid var(--tc,#ffc800);border-radius:14px;box-shadow:0 10px 30px rgba(0,30,80,.22);padding:10px 14px 12px;font-size:13px;color:#2b3340}
+#tutPanel[hidden]{display:none}
+.tut-head{display:flex;align-items:center;font-size:11px;color:#7a8494;cursor:move;user-select:none;touch-action:none}
+.tut-head .grow{flex:1}
+#tutPanel h3{margin:4px 0 6px;font-size:17px}
+.tut-text{line-height:1.45}
+.tut-status{margin-top:8px;padding:6px 10px;border-radius:8px;font-size:12px}
+.tut-status:empty{display:none}
+.tut-status.wait{background:#f3f5f9;color:#4a5260}
+.tut-status.ok{background:#e7f8ec;color:#17702f;font-weight:600;animation:tutPop .35s}
+@keyframes tutPop{0%{transform:scale(.92)}60%{transform:scale(1.04)}100%{transform:scale(1)}}
+.tut-more{margin-top:8px;font-size:12px;color:#4a5260}
+.tut-more summary{cursor:pointer;color:#0b6fa8}
+.tut-more div{margin-top:6px;line-height:1.45}
+.tut-more code{background:#f3f5f9;padding:1px 4px;border-radius:4px;font-size:11px}
+.tut-foot{display:flex;align-items:center;gap:6px;margin-top:12px}
+.tut-dots{flex:1;display:flex;gap:4px}
+.tut-dots i{width:7px;height:7px;border-radius:50%;background:#dde2ea}
+.tut-dots i.past{background:#7fc8ff}
+.tut-dots i.now{background:#0090F5}
+.tut-skip{border:0;background:none;color:#8a93a1;font-size:11px;cursor:pointer;text-decoration:underline}
+.tut-skip[hidden]{display:none}
+#tutPanel .pill{font-size:12px;padding:5px 14px}
+#tutPanel .pill.primary{background:#0090F5;border-color:#0090F5;color:#fff}
+#tutPanel .pill:disabled{opacity:.45;cursor:default}
+.tut-hl{outline:3px solid #ffc800!important;outline-offset:2px;border-radius:8px;animation:tutPulse 1.2s infinite}
+@keyframes tutPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,200,0,.6)}50%{box-shadow:0 0 0 8px rgba(255,200,0,0)}}
+
 /* Settings */
 .set-body{max-height:70vh;overflow:auto}
 .set-row{cursor:default}
@@ -282,8 +355,8 @@ body.view-py #pyWrap{display:block}
 #sidePanel .ce{flex:1;min-height:120px;font-size:12px;--pt:10px}
 #sidePanel .ce-gutter{width:40px}
 #sidePanel .ce-hl,#sidePanel .ce textarea{padding-right:12px;padding-left:10px;padding-bottom:30px}
-body.view-home #tab,body.view-home #exampleBtn,body.view-home #exportsBtn,body.view-home #newBtn{display:none}
-body.view-py #exampleBtn,body.view-py #exportsBtn,body.view-py #rail,body.view-py #codeBtn,body.view-py #bottomLeft,body.view-py #canvasTitle{display:none}
+body.view-home #tab,body.view-home #exportsBtn,body.view-home #newBtn{display:none}
+body.view-py #exportsBtn,body.view-py #rail,body.view-py #codeBtn,body.view-py #bottomLeft,body.view-py #canvasTitle{display:none}
 
 #app{position:relative}
 body.view-home #rail,body.view-home #stage{visibility:hidden}

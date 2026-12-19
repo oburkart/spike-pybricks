@@ -58,6 +58,13 @@ and puts the file in the team's shared drive. On competition day, bring a backup
 
 ## What to show the teams
 
+### Tutorials
+The **Learn** section on the home page has step-by-step tutorials, grouped by topic (Motors, Movement,
+Control, Sensors, Operators, Variables & My Blocks, Pybricks, Paths, ...). Each one opens its own practice
+program and a coach card that checks the blocks as students build: **Next** unlocks when the step is done.
+Every step has a short part for beginners and a **More detail** part for experienced students. Progress is
+kept per browser. The tutorial texts are in `tutorials.js` if you want to change them.
+
 ### Building
 - Blocks are grouped like in the SPIKE app (Motors, Movement, Light, Sound, Events, Control, Sensors,
   Operators, Variables, My Blocks), plus **Pybricks** and **Xbox controller** blocks.
@@ -121,6 +128,11 @@ the console on every run, and the formula block options. Settings are kept per b
   The plotter's background image and panel choices are kept per browser.
 - `vendor/` and `.nojekyll` must stay in the repository for GitHub Pages.
 
-## Third-party code (in vendor/)
+## Licence
+This project's own code is © 2026 Oliver Burkart, under the [MIT License](LICENSE.md): anyone may use,
+copy, change and share it, as long as the copyright notice stays in.
+
+Third-party code in `vendor/` keeps its own licence (details in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)):
 - Blockly (Apache-2.0)
 - mpy-cross v6 WebAssembly build, fork of @pybricks/mpy-cross-v6 (MIT)

@@ -612,12 +612,6 @@ $('fitBtn').onclick = () => ws.scrollCenter();
 $('tidyBtn').onclick = () => { Blockly.Events.setGroup(true); try { ws.cleanUp(); } finally { Blockly.Events.setGroup(false); } ws.scrollCenter(); };
 $('undoBtn').onclick = () => ws.undo(false);
 $('redoBtn').onclick = () => ws.undo(true);
-$('exampleBtn').onclick = async () => {
-  if (!cur || cur.kind !== 'blocks') return;
-  if (await Dialogs.confirmBox('Replace this program with the Xbox tank-drive example?', 'REPLACE')) {
-    ws.clear(); Blockly.serialization.workspaces.load(EXAMPLE_XBOX, ws);
-  }
-};
 
 let lastCode = '';
 function showCode() {

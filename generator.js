@@ -4,7 +4,7 @@ G.addReservedWords('hub,wait,drive,timer,xbox,Port,Motor,Color,Icon,Button,Stop,
 
 let S;
 function resetState() {
-  S = {motors:new Set(), sensors:{}, drive:false, left:'A', right:'B', cm:17.5,
+  S = {motors:new Set(), sensors:{}, drive:false, mmRot:false, left:'A', right:'B', cm:17.5,
        timer:false, pixel:false, xbox:false, xboxConnect:false, path:false, plan:null, warns:[], mathFns:new Set()};
 }
 resetState();
@@ -17,26 +17,56 @@ function sensor(b, kind) { const p = port(b); S.sensors[p] = kind; return 'senso
 const sgn = (dir) => (dir === 'CCW' || dir === 'B' || dir === 'L') ? '-' : '';
 const fld = (b, n) => b.getFieldValue(n);
 
+// Unit conversions. cm and in on a motor go through the wheel: 1 rotation = MM_PER_ROT mm.
+// pyparse.js reads these exact forms back, so change both together.
+const RAD = 57.29578;                          // degrees per radian
+const TURN_MM = (Math.PI * 112).toFixed(2);    // wheel travel for one spin in place (axle_track 112)
+const distK = (u) => u === 'cm' ? 3600 : 9144; // mm per cm / in, times 360
+// Value v in unit u -> motor degrees (degrees are returned as they are)
+function toDeg(v, u) {
+  if (u === 'rotations') return '(' + v + ') * 360';
+  if (u === 'radians') return '(' + v + ') * ' + RAD;
+  if (u === 'cm' || u === 'in') { S.mmRot = true; return '(' + v + ') * ' + distK(u) + ' / MM_PER_ROT'; }
+  return v;
+}
+// Motor degrees reporter -> unit u
+function fromDeg(e, u) {
+  if (u === 'rotations') return [e + ' / 360', 5];
+  if (u === 'radians') return [e + ' / ' + RAD, 5];
+  if (u === 'cm' || u === 'in') { S.mmRot = true; return [e + ' * MM_PER_ROT / ' + distK(u), 5]; }
+  return [e, ATOM];
+}
+// Value v in unit u -> mm driven by the robot
+function toMM(v, u) {
+  if (u === 'rotations') return '(' + v + ') * MM_PER_ROT';
+  if (u === 'radians') return '(' + v + ') / 6.28319 * MM_PER_ROT';
+  if (u === 'cm') return '(' + v + ') * 10';
+  if (u === 'in') return '(' + v + ') * 25.4';
+  return '(' + v + ') / 360 * MM_PER_ROT';
+}
+
 G.forBlock['program_start'] = () => '';
 G.forBlock['wait_button'] = (b) =>
   'while Button.' + fld(b,'BTN') + ' not in hub.buttons.pressed():\n' + G.INDENT + 'wait(10)\n';
 
 // Motors
-G.forBlock['motor_run_for'] = (b) => { const m = motor(b);
-  return m + '.run_angle(speed_' + port(b) + ', ' + sgn(fld(b,'DIR')) + '(' + val(b,'ROT') + ') * 360)\n'; };
+G.forBlock['motor_run_for'] = (b) => { const m = motor(b), u = fld(b,'UNIT') || 'rotations', v = val(b,'ROT'), s = sgn(fld(b,'DIR'));
+  if (u === 'seconds') return m + '.run_time(' + s + 'speed_' + port(b) + ', (' + v + ') * 1000)\n';
+  return m + '.run_angle(speed_' + port(b) + ', ' + s + (u === 'degrees' ? '(' + v + ')' : toDeg(v, u)) + ')\n'; };
 G.forBlock['motor_go_to'] = (b) => { const m = motor(b);
-  return m + '.run_target(speed_' + port(b) + ', ' + val(b,'POS') + ')\n'; };
+  return m + '.run_target(speed_' + port(b) + ', ' + toDeg(val(b,'POS'), fld(b,'UNIT')) + ')\n'; };
 G.forBlock['motor_start'] = (b) => { const m = motor(b);
   return m + '.run(' + sgn(fld(b,'DIR')) + 'speed_' + port(b) + ')\n'; };
-G.forBlock['motor_stop'] = (b) => motor(b) + '.stop()\n';
+G.forBlock['motor_stop'] = (b) => motor(b) + ({BRAKE:'.brake()', HOLD:'.hold()'}[fld(b,'STOP')] || '.stop()') + '\n';
 G.forBlock['motor_set_speed'] = (b) => { motor(b);
   return 'speed_' + port(b) + ' = (' + val(b,'SPD') + ') * 10\n'; };
-G.forBlock['motor_position'] = (b) => [motor(b) + '.angle()', ATOM];
-G.forBlock['motor_speed'] = (b) => [motor(b) + '.speed()', ATOM];
+G.forBlock['motor_position'] = (b) => fromDeg(motor(b) + '.angle()', fld(b,'UNIT'));
+G.forBlock['motor_speed'] = (b) => { const e = motor(b) + '.speed()', u = fld(b,'UNIT');
+  return u === '%' ? [e + ' / 10', 5] : u === 'rpm' ? [e + ' / 6', 5] : [e, ATOM]; };
 G.forBlock['motor_dc'] = (b) => motor(b) + '.dc(' + val(b,'POW') + ')\n';
 G.forBlock['motor_run_time'] = (b) => motor(b) + '.run_time((' + val(b,'SPD') + ') * 10, (' + val(b,'SEC') + ') * 1000)\n';
 G.forBlock['motor_hold'] = (b) => motor(b) + '.hold()\n';
-G.forBlock['motor_reset'] = (b) => motor(b) + '.reset_angle(' + val(b,'ANG') + ')\n';
+G.forBlock['motor_reset'] = (b) => motor(b) + '.reset_angle(' + toDeg(val(b,'ANG'), fld(b,'UNIT')) + ')\n';
 G.forBlock['motor_run_stalled'] = (b) => { const m = motor(b); return m + '.run_until_stalled(speed_' + port(b) + ')\n'; };
 G.forBlock['motor_stalled'] = (b) => [motor(b) + '.stalled()', ATOM];
 G.forBlock['motor_load'] = (b) => [motor(b) + '.load()', ATOM];
@@ -45,8 +75,9 @@ G.forBlock['motor_load'] = (b) => [motor(b) + '.load()', ATOM];
 function useDrive() { S.drive = true; S.motors.add(S.left); S.motors.add(S.right); }
 G.forBlock['move_set_motors'] = (b) => { S.left = port(b,'LEFT'); S.right = port(b,'RIGHT'); return ''; };
 G.forBlock['move_set_cm'] = (b) => {
-  const n = parseFloat(val(b,'CM')); if (!isNaN(n)) { S.cm = n; return ''; }
-  return 'MM_PER_ROT = (' + val(b,'CM') + ') * 10\n'; };
+  const k = fld(b,'UNIT') === 'in' ? 2.54 : 1;
+  const n = parseFloat(val(b,'CM')); if (!isNaN(n)) { S.cm = n * k; return ''; }
+  return 'MM_PER_ROT = (' + val(b,'CM') + ') * ' + (k * 10) + '\n'; };
 G.forBlock['move_set_speed'] = (b) => { useDrive();
   return 'drive_speed = (' + val(b,'SPD') + ') * 8\ndrive.settings(straight_speed=drive_speed, turn_rate=drive_speed)\n'; };
 G.forBlock['move_for'] = (b) => { useDrive();
@@ -58,21 +89,20 @@ G.forBlock['move_for'] = (b) => { useDrive();
                 : 'drive.drive(' + s + 'drive_speed, 0)\nwait((' + v + ') * 1000)\ndrive.stop()\n';
   }
   if (turn) {
-    const deg = u === 'rotations' ? '(' + v + ') * 360' : '(' + v + ')';
+    // cm / in: how far each wheel travels while the robot spins in place
+    const deg = u === 'cm' || u === 'in' ? '(' + v + ') * ' + distK(u) + ' / ' + TURN_MM
+              : u === 'degrees' ? '(' + v + ')' : toDeg(v, u);
     return 'drive.turn(' + s + '(' + deg + '))\n';
   }
-  const mm = u === 'rotations' ? '(' + v + ') * MM_PER_ROT'
-           : u === 'cm' ? '(' + v + ') * 10'
-           : '(' + v + ') / 360 * MM_PER_ROT';
-  return 'drive.straight(' + s + '(' + mm + '))\n'; };
+  return 'drive.straight(' + s + '(' + toMM(v, u) + '))\n'; };
 G.forBlock['move_start'] = (b) => { useDrive();
   const d = fld(b,'DIR'), s = (d === 'B' || d === 'L') ? '-' : '';
   return (d === 'L' || d === 'R') ? 'drive.drive(0, ' + s + 'drive_speed)\n' : 'drive.drive(' + s + 'drive_speed, 0)\n'; };
 G.forBlock['move_steer_start'] = (b) => { useDrive();
   return 'drive.drive(drive_speed, (' + val(b,'STEER') + ') * 2)\n'; };
 G.forBlock['move_steer_for'] = (b) => { useDrive();
-  const v = val(b,'VAL'), t = fld(b,'UNIT') === 'seconds' ? '(' + v + ') * 1000'
-    : '(' + v + ') * MM_PER_ROT / drive_speed * 1000';
+  const v = val(b,'VAL'), u = fld(b,'UNIT'), t = u === 'seconds' ? '(' + v + ') * 1000'
+    : '(' + toMM(v, u) + ') / drive_speed * 1000';
   return 'drive.drive(drive_speed, (' + val(b,'STEER') + ') * 2)\nwait(' + t + ')\ndrive.stop()\n'; };
 G.forBlock['move_stop'] = () => { useDrive(); return 'drive.stop()\n'; };
 
@@ -108,12 +138,14 @@ G.forBlock['ctl_stop'] = () => 'raise SystemExit\n';
 G.forBlock['sensor_color'] = (b) => [sensor(b,'ColorSensor') + '.color()', ATOM];
 G.forBlock['sensor_is_color'] = (b) => [sensor(b,'ColorSensor') + '.color() == Color.' + fld(b,'COLOR'), 8];
 G.forBlock['sensor_reflect'] = (b) => [sensor(b,'ColorSensor') + '.reflection()', ATOM];
-G.forBlock['sensor_distance'] = (b) => [sensor(b,'UltrasonicSensor') + '.distance() / 10', 5];
+G.forBlock['sensor_distance'] = (b) => { const e = sensor(b,'UltrasonicSensor') + '.distance()', u = fld(b,'UNIT');
+  return u === 'mm' ? [e, ATOM] : [e + (u === 'in' ? ' / 25.4' : ' / 10'), 5]; };
 G.forBlock['sensor_force'] = (b) => [sensor(b,'ForceSensor') + '.force()', ATOM];
 G.forBlock['sensor_pressed'] = (b) => [sensor(b,'ForceSensor') + '.pressed()', ATOM];
 G.forBlock['hub_button'] = (b) => ['(Button.' + fld(b,'BTN') + ' in hub.buttons.pressed())', ATOM];
 G.forBlock['hub_angle'] = (b) => { const a = fld(b,'AXIS');
-  return [a === 'YAW' ? 'hub.imu.heading()' : 'hub.imu.tilt()[' + (a === 'PITCH' ? 0 : 1) + ']', ATOM]; };
+  const e = a === 'YAW' ? 'hub.imu.heading()' : 'hub.imu.tilt()[' + (a === 'PITCH' ? 0 : 1) + ']';
+  return fld(b,'UNIT') === 'radians' ? [e + ' / ' + RAD, 5] : [e, ATOM]; };
 G.forBlock['sensor_timer'] = () => { S.timer = true; return ['timer.time() / 1000', 5]; };
 G.forBlock['sensor_reset_timer'] = () => { S.timer = true; return 'timer.reset()\n'; };
 G.forBlock['color_value'] = (b) => ['Color.' + fld(b,'COLOR'), ATOM];
@@ -127,7 +159,7 @@ G.forBlock['pb_stop_button'] = (b) => {
 G.forBlock['pb_print'] = (b) => 'print(' + val(b,'TEXT', "''") + ')\n';
 G.forBlock['pb_wait_ms'] = (b) => 'wait(' + val(b,'MS') + ')\n';
 G.forBlock['pb_shutdown'] = () => 'hub.system.shutdown()\n';
-G.forBlock['pb_reset_heading'] = (b) => 'hub.imu.reset_heading(' + val(b,'ANG') + ')\n';
+G.forBlock['pb_reset_heading'] = (b) => 'hub.imu.reset_heading(' + toDeg(val(b,'ANG'), fld(b,'UNIT')) + ')\n';
 G.forBlock['pb_battery'] = () => ['hub.battery.voltage()', ATOM];
 G.forBlock['pb_is_up'] = (b) => ['hub.imu.up() == Side.' + fld(b,'SIDE'), 8];
 G.forBlock['pb_stationary'] = () => ['hub.imu.stationary()', ATOM];
@@ -225,8 +257,8 @@ function generatePybricks(workspace) {
     h.push('speed_' + p + ' = 750  # deg/s (75%)');
   });
   Object.keys(S.sensors).sort().forEach(p => h.push('sensor_' + p + ' = ' + S.sensors[p] + '(Port.' + p + ')'));
+  if (S.drive || S.mmRot) h.push('MM_PER_ROT = ' + Number((S.cm * 10).toFixed(2)));
   if (S.drive) {
-    h.push('MM_PER_ROT = ' + (S.cm * 10));
     h.push('drive = DriveBase(motor_' + S.left + ', motor_' + S.right + ', wheel_diameter=' + (S.cm * 10 / Math.PI).toFixed(1) + ', axle_track=112)');
     h.push('drive_speed = 400  # mm/s');
     h.push('drive.settings(straight_speed=drive_speed, turn_rate=drive_speed)');

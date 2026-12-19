@@ -180,6 +180,8 @@ const PyBlocks = (() => {
   const dotted = (a) => a.t === 'name' ? a.v : (a.t === 'attr' ? (dotted(a.o) ? dotted(a.o) + '.' + a.n : null) : null);
   const isNum = (a, v) => a.t === 'num' && (v === undefined || a.v === v);
   const isName = (a, v) => a.t === 'name' && (v === undefined || a.v === v);
+  const isBin = (a, op) => a.t === 'bin' && a.op === op;
+  const RAD = 57.29578, TURN_MM = 351.86;        // same numbers as generator.js
   const splitSign = (a) => a.t === 'num' && a.v < 0 ? {neg:true, e:numNode(-a.v)} : a.t === 'un' && a.op === '-' ? {neg:true, e:a.e} : {neg:false, e:a};
   const stripCast = (a) => (a.t === 'call' && a.f.t === 'name' && ['int', 'str', 'float'].includes(a.f.v) && a.args.length === 1) ? stripCast(a.args[0]) : a;
   const scaleDown = (a, k) => a.t === 'num' ? numNode(a.v / k) : (a.t === 'bin' && a.op === '*' && isNum(a.r, k) ? a.l : binNode('/', a, numNode(k)));
@@ -276,7 +278,15 @@ const PyBlocks = (() => {
   function binBlock(a, c) {
     const {op, l, r} = a;
     let m;
-    if (op === '/' && isNum(r, 10) && (m = /^sensor_([A-F])\.distance$/.exec(callD(l) || ''))) return B('sensor_distance', {PORT:m[1]});
+    const ld = callD(l) || '';
+    if (op === '/' && (isNum(r, 10) || isNum(r, 25.4)) && (m = /^sensor_([A-F])\.distance$/.exec(ld))) return B('sensor_distance', {PORT:m[1], UNIT:isNum(r, 10) ? 'cm' : 'in'});
+    if (op === '/' && (isNum(r, 360) || isNum(r, RAD)) && (m = /^motor_([A-F])\.angle$/.exec(ld))) return B('motor_position', {PORT:m[1], UNIT:isNum(r, 360) ? 'rotations' : 'radians'});
+    if (op === '/' && (isNum(r, 3600) || isNum(r, 9144)) && isBin(l, '*') && isName(l.r, 'MM_PER_ROT') && (m = /^motor_([A-F])\.angle$/.exec(callD(l.l) || '')))
+      return B('motor_position', {PORT:m[1], UNIT:isNum(r, 3600) ? 'cm' : 'in'});
+    if (op === '/' && (isNum(r, 10) || isNum(r, 6)) && (m = /^motor_([A-F])\.speed$/.exec(ld))) return B('motor_speed', {PORT:m[1], UNIT:isNum(r, 10) ? '%' : 'rpm'});
+    if (op === '/' && isNum(r, RAD) && (ld === 'hub.imu.heading' || (l.t === 'idx' && callD(l.o) === 'hub.imu.tilt'))) {
+      const blk = exprBlock(l, c); blk.fields.UNIT = 'radians'; return blk;
+    }
     if (op === '/' && isNum(r, 1000) && callD(l) === 'timer.time') return B('sensor_timer');
     if (op === '==' && (m = /^sensor_([A-F])\.color$/.exec(callD(l) || '')) && attrOf(r, 'Color')) return B('sensor_is_color', {PORT:m[1], COLOR:attrOf(r, 'Color')});
     if (op === '==' && callD(l) === 'hub.imu.up' && attrOf(r, 'Side')) return B('pb_is_up', {SIDE:attrOf(r, 'Side')});
@@ -301,6 +311,7 @@ const PyBlocks = (() => {
     const d = dotted(a.f) || '', ar = a.args; let m;
     if ((m = /^motor_([A-F])\.(angle|speed|stalled|load)$/.exec(d)))
       return B({angle:'motor_position', speed:'motor_speed', stalled:'motor_stalled', load:'motor_load'}[m[2]], {PORT:m[1]});
+    if ((m = /^sensor_([A-F])\.distance$/.exec(d))) return B('sensor_distance', {PORT:m[1], UNIT:'mm'});
     if ((m = /^sensor_([A-F])\.(reflection|force|pressed|color)$/.exec(d)))
       return B({reflection:'sensor_reflect', force:'sensor_force', pressed:'sensor_pressed', color:'sensor_color'}[m[2]], {PORT:m[1]});
     if (d === 'hub.battery.voltage') return B('pb_battery');
@@ -334,19 +345,27 @@ const PyBlocks = (() => {
     if (isName(a, 'speed_' + P)) return [];
     return [B('motor_set_speed', {PORT:P}, {SPD:exprBlock(scaleDown(a, 10), c)})];
   }
-  function rotationsFrom(a) {
-    if (a.t === 'bin' && a.op === '*' && isNum(a.r, 360)) { const s = splitSign(a.l); return {dir:s.neg ? 'CCW' : 'CW', rot:s.e}; }
-    const s = splitSign(a);
-    return {dir:s.neg ? 'CCW' : 'CW', rot:s.e.t === 'num' ? numNode(s.e.v / 360) : binNode('/', s.e, numNode(360))};
+  // Motor degrees as generator.js writes them -> {neg, unit, v}
+  function angleFrom(a) {
+    const top = splitSign(a); let neg = top.neg, e = top.e, unit = 'degrees', v = e;
+    if (isBin(e, '/') && isName(e.r, 'MM_PER_ROT') && isBin(e.l, '*') && (isNum(e.l.r, 3600) || isNum(e.l.r, 9144))) { unit = isNum(e.l.r, 3600) ? 'cm' : 'in'; v = e.l.l; }
+    else if (isBin(e, '*') && isNum(e.r, 360)) { unit = 'rotations'; v = e.l; }
+    else if (isBin(e, '*') && isNum(e.r, RAD)) { unit = 'radians'; v = e.l; }
+    if (v !== e) { const s = splitSign(v); if (s.neg) { neg = !neg; v = s.e; } }
+    return {neg, unit, v};
   }
+  const signed = (r) => !r.neg ? r.v : r.v.t === 'num' ? numNode(-r.v.v) : {t:'un', op:'-', e:r.v};
   const secondsFrom = (a) => (a.t === 'bin' && a.op === '*' && isNum(a.r, 1000)) ? a.l : scaleDown(a, 1000);
   function moveBlock(dir, ast, c) {
     const turn = dir === 'L' || dir === 'R';
     let unit, val;
     const e = ast;
     if (e.t === 'bin' && e.op === '*' && isName(e.r, 'MM_PER_ROT')) {
-      if (e.l.t === 'bin' && e.l.op === '/' && isNum(e.l.r, 360)) { unit = 'degrees'; val = e.l.l; } else { unit = 'rotations'; val = e.l; }
+      if (isBin(e.l, '/') && isNum(e.l.r, 360)) { unit = 'degrees'; val = e.l.l; }
+      else if (isBin(e.l, '/') && isNum(e.l.r, 6.28319)) { unit = 'radians'; val = e.l.l; }
+      else { unit = 'rotations'; val = e.l; }
     } else if (e.t === 'bin' && e.op === '*' && isNum(e.r, 10)) { unit = 'cm'; val = e.l; }
+    else if (e.t === 'bin' && e.op === '*' && isNum(e.r, 25.4)) { unit = 'in'; val = e.l; }
     else if (e.t === 'num') { unit = 'cm'; val = numNode(e.v / 10); }
     else { unit = 'cm'; val = binNode('/', e, numNode(10)); }
     return B('move_for', {DIR:dir, UNIT:unit}, {VAL:exprBlock(val, c)});
@@ -357,14 +376,19 @@ const PyBlocks = (() => {
     if ((m = /^motor_([A-F])\.(\w+)$/.exec(d))) {
       const P = m[1];
       switch (m[2]) {
-        case 'run_angle': { const r = rotationsFrom(ar[1]); return [...speedPre(P, ar[0], c), B('motor_run_for', {PORT:P, DIR:r.dir}, {ROT:exprBlock(r.rot, c)})]; }
-        case 'run_target': return [...speedPre(P, ar[0], c), B('motor_go_to', {PORT:P, PATH:'SHORT'}, {POS:exprBlock(ar[1], c)})];
+        case 'run_angle': { const r = angleFrom(ar[1]); return [...speedPre(P, ar[0], c), B('motor_run_for', {PORT:P, DIR:r.neg ? 'CCW' : 'CW', UNIT:r.unit}, {ROT:exprBlock(r.v, c)})]; }
+        case 'run_target': { const r = angleFrom(ar[1]); return [...speedPre(P, ar[0], c), B('motor_go_to', {PORT:P, PATH:'SHORT', UNIT:r.unit}, {POS:exprBlock(signed(r), c)})]; }
         case 'run': { const s = splitSign(ar[0]); return [...speedPre(P, s.e, c), B('motor_start', {PORT:P, DIR:s.neg ? 'CCW' : 'CW'})]; }
         case 'stop': return [B('motor_stop', {PORT:P})];
+        case 'brake': return [B('motor_stop', {PORT:P, STOP:'BRAKE'})];
         case 'hold': return [B('motor_hold', {PORT:P})];
         case 'dc': return [B('motor_dc', {PORT:P}, {POW:exprBlock(ar[0], c)})];
-        case 'run_time': return [B('motor_run_time', {PORT:P}, {SPD:exprBlock(scaleDown(ar[0], 10), c), SEC:exprBlock(secondsFrom(ar[1]), c)})];
-        case 'reset_angle': return [B('motor_reset', {PORT:P}, {ANG:exprBlock(ar[0], c)})];
+        case 'run_time': {
+          const s = splitSign(ar[0]);
+          if (isName(s.e, 'speed_' + P)) return [B('motor_run_for', {PORT:P, DIR:s.neg ? 'CCW' : 'CW', UNIT:'seconds'}, {ROT:exprBlock(secondsFrom(ar[1]), c)})];
+          return [B('motor_run_time', {PORT:P}, {SPD:exprBlock(scaleDown(ar[0], 10), c), SEC:exprBlock(secondsFrom(ar[1]), c)})];
+        }
+        case 'reset_angle': { const r = angleFrom(ar[0]); return [B('motor_reset', {PORT:P, UNIT:r.unit}, {ANG:exprBlock(signed(r), c)})]; }
         case 'run_until_stalled': return [...speedPre(P, ar[0], c), B('motor_run_stalled', {PORT:P})];
       }
     }
@@ -381,6 +405,9 @@ const PyBlocks = (() => {
       case 'drive.turn': {
         const s = splitSign(ar[0]); const e = s.e;
         if (e.t === 'bin' && e.op === '*' && isNum(e.r, 360)) return [B('move_for', {DIR:s.neg ? 'L' : 'R', UNIT:'rotations'}, {VAL:exprBlock(e.l, c)})];
+        if (isBin(e, '*') && isNum(e.r, RAD)) return [B('move_for', {DIR:s.neg ? 'L' : 'R', UNIT:'radians'}, {VAL:exprBlock(e.l, c)})];
+        if (isBin(e, '/') && isNum(e.r, TURN_MM) && isBin(e.l, '*') && (isNum(e.l.r, 3600) || isNum(e.l.r, 9144)))
+          return [B('move_for', {DIR:s.neg ? 'L' : 'R', UNIT:isNum(e.l.r, 3600) ? 'cm' : 'in'}, {VAL:exprBlock(e.l.l, c)})];
         return [B('move_for', {DIR:s.neg ? 'L' : 'R', UNIT:'degrees'}, {VAL:exprBlock(e, c)})];
       }
       case 'drive.drive': {
@@ -444,7 +471,10 @@ const PyBlocks = (() => {
         return [B('pb_stop_button', {BTN:v})];
       }
       case 'hub.system.shutdown': return [B('pb_shutdown')];
-      case 'hub.imu.reset_heading': return [B('pb_reset_heading', null, {ANG:exprBlock(ar[0], c)})];
+      case 'hub.imu.reset_heading': {
+        const x = ar[0], rad = isBin(x, '*') && isNum(x.r, RAD);
+        return [B('pb_reset_heading', {UNIT:rad ? 'radians' : 'degrees'}, {ANG:exprBlock(rad ? x.l : x, c)})];
+      }
       case 'timer.reset': return [B('sensor_reset_timer')];
       case 'xbox.rumble': return [B('xbox_rumble', null, {POW:exprBlock(ar[0] || numNode(100), c), MS:exprBlock(ar[1] || numNode(200), c)})];
       case 'print': return [B('pb_print', null, {TEXT:exprBlock(ar[0] || T(''), c)})];
@@ -474,6 +504,7 @@ const PyBlocks = (() => {
       const n = target.v; let m;
       if (n === 'drive_speed') return [B('move_set_speed', null, {SPD:exprBlock(value.t === 'bin' && value.op === '*' && isNum(value.r, 8) ? value.l : scaleDown(value, 8), c)})];
       if (n === 'pixel_brightness') return [B('light_brightness', null, {B:exprBlock(value, c)})];
+      if (n === 'MM_PER_ROT' && isBin(value, '*') && isNum(value.r, 25.4)) return [B('move_set_cm', {UNIT:'in'}, {CM:exprBlock(value.l, c)})];
       if (n === 'MM_PER_ROT') return [B('move_set_cm', null, {CM:exprBlock(value.t === 'bin' && value.op === '*' && isNum(value.r, 10) ? value.l : scaleDown(value, 10), c)})];
       if ((m = /^speed_([A-F])$/.exec(n))) return [B('motor_set_speed', {PORT:m[1]}, {SPD:exprBlock(scaleDown(value, 10), c)})];
       if (n === 'xbox' && value.t === 'call' && dotted(value.f) === 'XboxController') return [B('xbox_connect')];
