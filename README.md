@@ -125,8 +125,6 @@ the console on every run, and the formula block options. Settings are kept per b
 | Robot keeps running after a crash | Press **■**, or the hub's center button |
 
 ---
-  The plotter's background image and panel choices are kept per browser.
-- `vendor/` and `.nojekyll` must stay in the repository for GitHub Pages.
 
 ## Licence
 This project's own code is © 2026 Oliver Burkart, under the [MIT License](LICENSE.md): anyone may use,
