@@ -118,18 +118,6 @@ the console on every run, and the formula block options. Settings are kept per b
 | Robot keeps running after a crash | Press **■**, or the hub's center button |
 
 ---
-
-## For you: updating the site
-
-- **Publish changes:** run `push.bat` (optionally with a message: `push.bat new mission blocks`). It
-  stamps the version shown on the home page with the date and time (`version.js`), then commits
-  everything and pushes. GitHub Pages updates within a minute or two.
-- **Screenshots** named `Screenshot*.png` are never pushed (`.gitignore`).
-- **Home page pictures (optional):** `img/hero.jpg` (wide banner photo, about 1600×450) and `img/logo.png`
-  (square team or club logo). Without them the page uses its built-in design.
-- **Run locally:** run `setup-vendor.bat` once (needs Node.js and Git; downloads Blockly and the mpy-cross
-  compiler into `vendor/`), then `python -m http.server 8000` and open http://localhost:8000.
-- **Path Plotter:** when `Path Plotter FLL/path_plotter.html` changes, copy it into `plotter/` again.
   The plotter's background image and panel choices are kept per browser.
 - `vendor/` and `.nojekyll` must stay in the repository for GitHub Pages.
 
