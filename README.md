@@ -1,3 +1,5 @@
+**DISCLAIMER: THIS PROJECT WAS GENERATED ALMOST COMPLETELY WITH AI**
+
 # Blocks to Pybricks (SPIKE Prime): coach's guide
 
 A block editor in the browser, in the style of the LEGO SPIKE app, for robots running **Pybricks**.
