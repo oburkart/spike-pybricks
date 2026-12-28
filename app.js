@@ -93,11 +93,28 @@ function dynamicItems(kind) {
 // Toolbox customizing: hidden categories and blocks, kept in this browser for all programs
 const TB_KEY = 'toolboxHidden';
 const itemKey = (it) => it.type + (it.fields || it.extraState ? JSON.stringify([it.fields || null, it.extraState || null]) : '');
-function tbHidden() {
-  try { const h = JSON.parse(localStorage.getItem(TB_KEY)) || {}; return {cats:new Set(h.cats || []), blocks:new Set(h.blocks || [])}; }
-  catch (e) { return {cats:new Set(), blocks:new Set()}; }
+// Robot setup (robot.js): parts for devices that aren't set up are hidden too, unless Customize showed them again
+const AUTO_BLOCKS = {color:['sensor_color', 'sensor_is_color', 'sensor_reflect'], distance:['sensor_distance'], force:['sensor_force', 'sensor_pressed']};
+function autoHidden() {
+  const out = {cats:new Set(), blocks:new Set()}, k = RobotPorts.kinds();
+  if (!k) return out;   // nothing set up yet: show everything
+  if (!k.has('motor')) { out.cats.add('motors'); out.cats.add('movement'); }
+  const sensors = CATS.find(c => c.key === 'sensors').blocks;
+  Object.keys(AUTO_BLOCKS).forEach(kind => { if (!k.has(kind)) sensors.filter(it => AUTO_BLOCKS[kind].includes(it.type)).forEach(it => out.blocks.add(itemKey(it))); });
+  return out;
 }
-function setTbHidden(h) { try { localStorage.setItem(TB_KEY, JSON.stringify({cats:[...h.cats], blocks:[...h.blocks]})); } catch (e) {} }
+function tbHidden() {
+  const a = autoHidden();
+  let h = {};
+  try { h = JSON.parse(localStorage.getItem(TB_KEY)) || {}; } catch (e) {}
+  const shown = new Set(h.shown || []), auto = (s) => [...s].filter(k => !shown.has(k));
+  return {cats:new Set((h.cats || []).concat(auto(a.cats))), blocks:new Set((h.blocks || []).concat(auto(a.blocks)))};
+}
+// Hidden by the robot setup is not saved as hidden; ticked again is saved as shown
+function setTbHidden(h) {
+  const a = autoHidden(), shown = [...a.cats].filter(k => !h.cats.has(k)).concat([...a.blocks].filter(k => !h.blocks.has(k)));
+  try { localStorage.setItem(TB_KEY, JSON.stringify({cats:[...h.cats].filter(k => !a.cats.has(k)), blocks:[...h.blocks].filter(k => !a.blocks.has(k)), shown})); } catch (e) {}
+}
 // A category with every block hidden counts as hidden
 function visibleCats() {
   const h = tbHidden();
@@ -391,7 +408,8 @@ function programInfo(m) {
     Blockly.Events.disable();
     try {
       Blockly.serialization.workspaces.load(p.workspace, w);
-      const all = w.getAllBlocks(false).filter(b => !b.isShadow()), used = new Set(all.map(b => catOf(b.type)));
+      // A path plan's steps (path.js) only show the plan, so they don't count as blocks
+      const all = w.getAllBlocks(false).filter(b => !b.isShadow() && !PATH_STEP_TYPES.includes(b.type)), used = new Set(all.map(b => catOf(b.type)));
       info.count = all.length;
       info.cats = Object.keys(COL).filter(k => used.has(k));
       const tops = w.getTopBlocks(true), main = tops.find(b => b.type === 'program_start') || tops[0];
@@ -585,7 +603,8 @@ const SETTINGS = [
     {key:'ed.zoom', label:'Zoom when a program opens', def:'0.85',
       options:[['0.6', '60%'], ['0.7', '70%'], ['0.85', '85%'], ['1', '100%'], ['1.2', '120%'], ['1.4', '140%']]},
     ['ed.panel', 'Open the Python panel with every program']]},
-  {title:'Hub', items:[['run.clear', 'Clear the console each time a program runs']]},
+  {title:'Hub', items:[['run.clear', 'Clear the console each time a program runs'],
+    ['run.blockLog', 'Log every block in the console (what it did, how long, stalls)', true]]},
   {title:'Math formula block', items:FormulaEditor.SET}
 ];
 function applyEditorSettings() {
@@ -597,12 +616,26 @@ applyEditorSettings();
 AppSettings.onChange((k) => {
   if (/^ed\./.test(k)) applyEditorSettings();
   if (/^home\./.test(k)) renderHome();
+  if (k === 'robot.ports') robotChanged();
 });
+
+// Robot setup changed: new port names on the blocks, and the toolbox shows what the robot has
+function robotChanged() {
+  Object.keys(labelCache).forEach(k => delete labelCache[k]);
+  ws.getAllBlocks(false).forEach(b => b.inputList.forEach(i => i.fieldRow.forEach(f => {
+    if (!(f instanceof Blockly.FieldDropdown) || !/^(PORT|LEFT|RIGHT)$/.test(f.name) || !f.isOptionListDynamic()) return;
+    f.getOptions(false); f.doValueUpdate_(f.getValue()); f.forceRerender();
+  })));
+  buildRail(); refreshToolbox(true);
+  if (typeof Panel !== 'undefined') Panel.schedule();   // the Python has the names as comments
+}
+$('robotBtn').onclick = () => RobotPorts.dialog();
 
 $('settingsBtn').onclick = async () => {
   const v = await Dialogs.settingsDialog(SETTINGS,
-    [{label:'Customize the toolbox…', value:'toolbox'}]);
+    [{label:'Robot setup (ports and names)…', value:'robot'}, {label:'Customize the toolbox…', value:'toolbox'}]);
   if (v === 'toolbox') customizeToolbox();
+  if (v === 'robot') RobotPorts.dialog();
 };
 
 $('zoomIn').onclick = () => ws.zoomCenter(1);
@@ -625,17 +658,23 @@ const closeModal = () => $('modal').hidden = true;
 $('codeBtn').onclick = showCode;
 $('modalClose').onclick = closeModal;
 
-// Hub console
-function conLog(text, cls) {
-  $('console').hidden = false;
-  const s = document.createElement('span');
-  if (cls) s.className = cls;
-  s.textContent = text;
-  $('conOut').appendChild(s);
-  $('conOut').scrollTop = $('conOut').scrollHeight;
+// Hub console (hublog.js). Hub output is split into lines here so block log lines arrive whole;
+// a line still waiting for its newline is shown after a short pause (unless it looks like a block log line).
+function conLog(text, cls) { HubLog.add(text, cls); }
+HubLog.init();
+HubLog.onEvent = (x, b) => RunView.event(x, b);   // highlight and flag blocks as the robot runs them
+let hubPend = '', hubPendT = null;
+function hubText(t) {
+  hubPend += t;
+  const lines = hubPend.split('\n');
+  hubPend = lines.pop();
+  lines.forEach(l => hubLine(l.replace(/\r$/, '')));
+  clearTimeout(hubPendT);
+  if (hubPend && !hubPend.startsWith('@@') && !'@@'.startsWith(hubPend)) hubPendT = setTimeout(hubFlush, 300);
 }
-$('conClear').onclick = () => { $('conOut').textContent = ''; };
-$('conClose').onclick = () => { $('console').hidden = true; };
+// "@@D" lines are live diagnostics (diag.js), "@@P" what is on the ports (robot.js), everything else goes to the console
+const hubLine = (l) => { if (l.startsWith('@@D ')) Diag.data(l); else if (l.startsWith('@@P ')) RobotPorts.line(l); else HubLog.hubLine(l); };
+function hubFlush() { clearTimeout(hubPendT); if (hubPend) hubLine(hubPend.replace(/\r$/, '')); hubPend = ''; }
 
 // Explain errors the hub prints while running (OSError ENODEV, ZeroDivisionError, ...) with the line of code
 let lastRunCode = '', lastRunPy = false;
@@ -648,12 +687,25 @@ const hubLink = new HubLink({
     $('playBtn').disabled = !h.connected;
     $('stopBtn').disabled = !h.connected;
     $('connectLabel').textContent = h.connected ? h.name : 'Connect';
+    if (h.connected && h.fw && typeof PyAssist !== 'undefined') PyAssist.setFirmware(h.fw);   // flags names this firmware doesn't have
     $('conState').textContent = h.connected ? ' connected' + (h.fw ? ' \u00B7 fw ' + h.fw : '') : '';
     conLog(h.connected ? 'Connected to ' + h.name + (h.fw ? ' (firmware ' + h.fw + ')' : '') + '\n' : 'Disconnected\n', 'sys');
+    if (!h.connected) { Diag.lost(); RobotPorts.lost(); RunView.finish(); } else Diag.ui();
   },
-  onOutput: (t) => { conLog(t); hubWatch(t); },
-  onRunning: (r) => conLog(r ? '[program started]\n' : '[program finished]\n', 'sys')
+  onStatus: (f) => Diag.status(f),
+  onOutput: (t) => { hubText(t); hubWatch(t); },
+  onRunning: (r) => {
+    if (Diag.running(r) || RobotPorts.running(r)) return;   // live view or autoconfigure, not a program run
+    if (r) { HubLog.started(); conLog('[program started]\n', 'sys'); }
+    else {
+      hubFlush(); conLog('[program finished]\n', 'sys'); HubLog.finished(); RunView.finish();
+      const rep = RobotPorts.takeReport();   // the port check stopped the run
+      if (rep) portMismatch(rep);
+    }
+  }
 });
+
+Diag.init();
 
 $('connectBtn').onclick = async () => {
   if (hubLink.connected) { hubLink.disconnect(); return; }
@@ -661,19 +713,54 @@ $('connectBtn').onclick = async () => {
   catch (e) { if (e.name !== 'NotFoundError') conLog('Connect failed: ' + e.message + '\n', 'err'); }
 };
 
-$('playBtn').onclick = async () => {
+// Hub modules the program imports (the path planner), compiled once per source and sent along with it.
+// Their errors don't start with "Compile error", so they aren't pinned to a line of the program.
+const moduleMpy = new Map();
+async function extraModules(code, given) {
+  const src = await HubModules.forCode(code, given), out = [];
+  for (const name of Object.keys(src)) {
+    if (!moduleMpy.has(src[name])) {
+      conLog('Compiling module ' + name + '...\n', 'sys');
+      try { moduleMpy.set(src[name], await compilePy(src[name], name + '.py')); }
+      catch (e) { throw new Error('The ' + name + ' module could not be compiled:\n' + e.message.replace(/^Compile error:\n/, '')); }
+    }
+    out.push({name, mpy:moduleMpy.get(src[name])});
+  }
+  return out;
+}
+
+// opts.noCheck: run without the robot setup check (chosen after it found other devices)
+async function runProgram(opts) {
+  opts = opts || {};
   if (!hubLink.connected) return;
   $('playBtn').disabled = true;
-  let code = '';
+  let code = '', given = {};
+  if (AppSettings.get('run.clear', false)) HubLog.clear();
+  hubPend = '';
   try {
-    if (cur && cur.kind === 'py') code = $('pyText').value;
-    else { code = generatePybricks(ws); (window.__genWarnings || []).forEach(w => conLog('Warning: ' + w + '\n', 'err')); }
-    lastRunCode = code; lastRunPy = !!(cur && cur.kind === 'py');
-    if (AppSettings.get('run.clear', false)) $('conOut').textContent = '';
+    const py = !!(cur && cur.kind === 'py');
+    // Block programs log every block (setting "Log every block"); only this run's code has the log in it
+    if (py) code = $('pyText').value;
+    else { code = generatePybricks(ws, {log:AppSettings.get('run.blockLog', true)}); given = window.__genModules || {}; }
+    // A new run log starts here, so the warnings and compile messages are in it too
+    HubLog.startRun(cur ? cur.name : 'program', py ? [] : window.__genLogMap);
+    if (!py && cur && window.__genLogMap.length > 1) RunView.start(cur.id, code, window.__genLogMap, window.__genDrivePorts);
+    else RunView.stop();
+    if (!py) (window.__genWarnings || []).forEach(w => conLog('Warning: ' + w + '\n', 'err'));
+    // Robot setup check (robot.js): the first line imports _portcheck, which stops before anything moves if a port has another device
+    const check = opts.noCheck ? '' : RobotPorts.checkSource();
+    if (check) code = RobotPorts.withCheck(code);
+    lastRunCode = code; lastRunPy = py;
     conLog('Compiling...\n', 'sys');
     const mpy = await compilePy(code);
-    conLog('Uploading ' + mpy.length + ' bytes...\n', 'sys');
-    await hubLink.downloadAndRun(mpy);
+    const mods = await extraModules(code, given);
+    if (check) {
+      if (!moduleMpy.has(check)) moduleMpy.set(check, await compilePy(check, '_portcheck.py'));
+      mods.push({name:'_portcheck', mpy:moduleMpy.get(check)});
+    }
+    conLog('Uploading ' + mods.reduce((n, m) => n + m.mpy.length, mpy.length) + ' bytes' +
+      (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + '...\n', 'sys');
+    await hubLink.downloadAndRun(mpy, null, mods);
   } catch (e) {
     // Compiler errors: what, where (with the line of code) and how to fix it, plus the compiler's own words
     if (/^Compile error/.test(e.message)) {
@@ -684,7 +771,25 @@ $('playBtn').onclick = async () => {
     } else conLog(e.message + '\n', 'err');
   }
   $('playBtn').disabled = !hubLink.connected;
-};
+}
+$('playBtn').onclick = () => runProgram();
+
+// The hub has other devices than the robot setup says: offer to change the setup to them
+async function portMismatch(rep) {
+  const diff = RobotPorts.differences(rep);
+  if (!diff.length) return;
+  const one = diff.length === 1, which = one ? 'port ' + diff[0].p : 'these ports';
+  conLog('Stopped before the program started, the ports don’t match the robot setup:\n' + diff.map(d => '  ' + d.text + '\n').join(''), 'err');
+  const v = await Dialogs.choice('Check the ports',
+    'It appears that ' + (one ? 'a port is' : 'some ports are') + ' not what you configured, so the program was stopped before anything moved.\n\n' +
+    diff.map(d => '• ' + d.text).join('\n') + '\n\nDo you want to change ' + which + ' to what the hub detects?', [
+      {value:'fix', label:'Yes, change ' + which + ' to what the hub detects and run'},
+      {value:'run', label:'No, keep my setup and run anyway'},
+      {value:'setup', label:'Open robot setup…'}]);
+  if (v === 'fix') { RobotPorts.adopt(rep); runProgram(); }
+  else if (v === 'run') runProgram({noCheck:true});
+  else if (v === 'setup') RobotPorts.dialog();
+}
 $('stopBtn').onclick = async () => {
   if (!hubLink.connected) return;
   try { await hubLink.stop(); } catch (e) { conLog(e.message + '\n', 'err'); }
@@ -695,7 +800,14 @@ $('downloadBtn').onclick = () => {
   a.href = URL.createObjectURL(new Blob([lastCode], {type:'text/x-python'}));
   a.download = safeName($('projectName').value) + '.py';
   a.click();
+  downloadModules(lastCode, window.__genModules);
 };
+// A .py that imports a hub module only runs elsewhere (Pybricks Code) with that module next to it
+function downloadModules(code, given) {
+  HubModules.forCode(code, given).then(m => Object.keys(m).forEach((n, i) =>
+    setTimeout(() => download(n + '.py', m[n], 'text/x-python'), 400 * (i + 1))))
+    .catch(e => conLog(e.message + '\n', 'err'));
+}
 
 
 // ---------------- start: main menu ----------------
@@ -722,6 +834,11 @@ FolderSync.onSaved = (t) => { $('fsState').textContent = '\u2713 saved to folder
 FolderSync.onError = (m) => conLog('Folder autosave: ' + m + '\n', 'err');
 Projects.onPut = (p) => FolderSync.save(p);
 Projects.onRemove = (id) => FolderSync.remove(id);
+// Programs loaded from the folder: reopen the one being edited so its old copy in the editor isn't saved over the new one
+FolderSync.onImported = (ids) => {
+  if (cur && ids.includes(cur.id)) { const id = cur.id; cur = null; openProject(id); }
+  renderHome();
+};
 
 $('folderBtn').onclick = async () => {
   try {

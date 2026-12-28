@@ -70,6 +70,16 @@ kept per browser. The tutorial texts are in `tutorials.js` if you want to change
   Operators, Variables, My Blocks), plus **Pybricks** and **Xbox controller** blocks.
 - **Paths**: the "run path plan" block opens the Path Plotter. Draw the robot's route on the field,
   simulate it, press Done. The block then drives that route.
+  - Inside the block, the plan reads like a program: **follow segment 1**, **start routine grab_arm**,
+    **follow segment 2**, ... A segment is the driving between two stops or routines. The steps come from
+    the plotter, so they can't be dragged or edited as blocks. Click one to open the plotter with it lit up.
+  - **Routines**: double-click a point in the plotter (or the Start or End) to give it blocks, and name
+    them in the hat at the top. **Run in parallel** means the robot keeps driving while they run ("start
+    routine"). **Run and wait** means the robot stops until they finish ("run routine").
+  - The plotter's **Program** list (Paths tab) shows the same steps. The field shows segment numbers and
+    badges at the routines: ∥ runs in parallel, ■ waits.
+  - While the program runs, the step the robot is on lights up (needs ⚙ **Log every block**, on by
+    default).
 - **ƒ formula block** (Operators): type a maths formula instead of nesting many operator blocks. It
   explains mistakes in plain words.
 - **Customize** (bottom of the left rail) hides categories or blocks a team doesn't need yet. That's handy
