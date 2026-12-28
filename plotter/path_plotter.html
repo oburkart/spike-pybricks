@@ -289,12 +289,13 @@ function draw(){ctx.clearRect(0,0,cv.width,cv.height);ctx.setLineDash([]);
 // A step tapped in the block editor (pathsteps.js): its segment bright with the rest dimmed, or a ring around its node. The next click on the field clears it.
 let hlStep=null;
 function focusStep(f){hlStep=f||null;const i=f?(f.kind=='seg'?f.path:(f.spot&&f.spot.t=='p'?f.spot.i:-1)):-1;if(paths[i])sel=i;selPt=f&&f.kind=='node'&&f.spot.t=='p'&&paths[i]&&paths[i].pts[f.spot.k]?{i:i,k:f.spot.k}:null;ui();draw()}
+// The part of the whole curve between a segment's two points, so it looks the same as the drawn path: {cu,a,b} or null
+function segPart(f){const P=f.path<0?ret:paths[f.path];if(!P)return null;const pp=coordsOf(P,f.path<0?paths.length:f.path),a=pp[f.from+1],b=pp[f.to<0?pp.length-1:f.to+1],cu=curveFor(P,pp,10);
+ const near=(q,k0)=>{let bk=k0,bd=1e18;for(let k=k0;k<cu.length;k++){const d=Math.hypot(cu[k][0]-q[0],cu[k][1]-q[1]);if(d<bd){bd=d;bk=k}}return bk};
+ const k0=a?near(a,0):0,k1=b?near(b,k0):cu.length-1;return{cu:cu.slice(k0,k1+1),a,b}}
 function hlDraw(){const f=hlStep;ctx.save();ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,cv.width,cv.height);ctx.strokeStyle='#ffeb3b';ctx.fillStyle='#ffeb3b';ctx.setLineDash([]);
- if(f.kind=='seg'){const P=f.path<0?ret:paths[f.path];if(P){const pp=coordsOf(P,f.path<0?paths.length:f.path),a=pp[f.from+1],b=pp[f.to<0?pp.length-1:f.to+1],cu=curveFor(P,pp,10);
-  // the part of the whole curve between the segment's two points, so it looks the same as the drawn path
-  const near=(q,k0)=>{let bk=k0,bd=1e18;for(let k=k0;k<cu.length;k++){const d=Math.hypot(cu[k][0]-q[0],cu[k][1]-q[1]);if(d<bd){bd=d;bk=k}}return bk};
-  const k0=a?near(a,0):0,k1=b?near(b,k0):cu.length-1;ctx.lineWidth=6;ctx.beginPath();cu.slice(k0,k1+1).forEach((q,k)=>k?ctx.lineTo(tx(q[0]),ty(q[1])):ctx.moveTo(tx(q[0]),ty(q[1])));ctx.stroke();
-  [a,b].forEach(q=>{if(q){ctx.beginPath();ctx.arc(tx(q[0]),ty(q[1]),5,0,7);ctx.fill()}})}}
+ if(f.kind=='seg'){const g=segPart(f);if(g){ctx.lineWidth=6;ctx.beginPath();g.cu.forEach((q,k)=>k?ctx.lineTo(tx(q[0]),ty(q[1])):ctx.moveTo(tx(q[0]),ty(q[1])));ctx.stroke();
+  [g.a,g.b].forEach(q=>{if(q){ctx.beginPath();ctx.arc(tx(q[0]),ty(q[1]),5,0,7);ctx.fill()}})}}
  else{const s=f.spot||{},q=s.t=='s'?startPose():s.t=='e'?{x:num('ex'),y:num('ey')}:(paths[s.i]&&paths[s.i].pts[s.k]);if(q){ctx.lineWidth=3;ctx.beginPath();ctx.arc(tx(q.x),ty(q.y),16,0,7);ctx.stroke();ctx.font='bold 12px sans-serif';ctx.fillText(f.name||'',tx(q.x)+20,ty(q.y)-18)}}
  ctx.restore()}
 function graph(){gx.clearRect(0,0,gc.width,gc.height);gx.fillStyle='#111';gx.fillRect(0,0,gc.width,gc.height);if(!frames||!frames.length)return;

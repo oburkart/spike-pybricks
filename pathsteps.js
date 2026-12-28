@@ -51,3 +51,21 @@ function planSteps(state, opts) {
   if (eon) routine({t:'e'}, 'end', parse(c.actend));
   return out;
 }
+
+// The wording of one step, the same under the block and in the plotter's Program list: {text, detail, tip}
+function stepText(s) {
+  let text, detail = s.label, tip;
+  if (s.kind === 'seg') {
+    text = 'follow segment ' + s.n;
+    tip = 'The robot drives this part of the plan. Click to see it in the Path Plotter.';
+  } else {
+    // An unnamed block routine is called "routine at <label>" by planSteps
+    if (s.type === 'checkpoint') text = 'square up on ' + s.name;
+    else if (s.type === 'stop') text = 'pause';
+    else if (s.name === 'routine at ' + s.label) { text = (s.sync ? 'run' : 'start') + ' routine at ' + s.label; detail = ''; }
+    else text = (s.sync ? 'run' : 'start') + ' routine ' + s.name;
+    tip = s.sync ? 'Runs and waits: the robot stops here until this finishes, then drives on.'
+      : 'Runs in parallel: this starts here and the robot keeps driving the next segment while it runs.';
+  }
+  return {text, detail, tip};
+}

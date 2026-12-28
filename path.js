@@ -200,7 +200,7 @@ function splitPlotterCode(code) {
   };
 }
 
-// The next two functions run inside the plotter frame: their text is evaluated there, so draw, ctx, tx, ty,
+// The next three functions run inside the plotter frame: their text is evaluated there, so draw, ctx, tx, ty,
 // norm, curveFor, paths, sel, commit, ui and $ are the plotter's own.
 // Other plans are drawn faded on top of the field. They are only drawn, never added to this plan's paths.
 function plotterShowOthers() {
@@ -238,6 +238,64 @@ function plotterCopy() {
   const add = c.paths.map(p => { const n = norm(JSON.parse(JSON.stringify(p))); n.name += '_copy'; return n; });
   if (empty) { paths = []; if (c.start) ['sx', 'sy', 'sh'].forEach(k => { if (c.start[k] !== undefined) $(k).value = c.start[k]; }); }
   paths.push(...add); sel = paths.length - add.length; selPt = null; commit(); ui(); draw();
+}
+// The plan read as a program, in the same wording as the blocks: a "Program" list under the path list, segment
+// numbers and node badges (∥ parallel, ■ waits) on the field. planSteps and stepText (pathsteps.js) are evaluated
+// in the frame first; __stepCol and __withReturn come from PlotterFrame. The list follows every draw, so adding
+// or removing an action, undo and loading all show straight away.
+function plotterProgram() {
+  const d = document, pl = d.getElementById('plist').closest('details'), sec = d.createElement('details');
+  sec.className = 'sec'; sec.dataset.tab = pl.dataset.tab; sec.open = true; sec.style.display = pl.style.display;
+  sec.innerHTML = '<summary>Program (click a step to see it)</summary><div id="prog"></div>';
+  pl.after(sec);
+  const box = d.getElementById('prog'), col = window.__stepCol;
+  const colOf = (s) => s.kind === 'seg' ? col.seg : s.sync ? col.sync : col.async;
+  const where = (sp) => sp.t === 's' ? startPose() : sp.t === 'e' ? {x:num('ex'), y:num('ey')} : (paths[sp.i] && paths[sp.i].pts[sp.k]);
+  let shown = null;
+  const list = (st) => {
+    const on = hlStep ? JSON.stringify(hlStep) : '', sig = JSON.stringify(st) + on;
+    if (sig === shown) return;
+    shown = sig;
+    box.innerHTML = st.length ? '' : '<div class="hint">Add points to a path to see its steps.</div>';
+    st.forEach(s => {
+      const t = stepText(s), r = d.createElement('div');
+      r.className = 'path' + (JSON.stringify(s) === on ? ' sel' : '');
+      r.style.borderLeft = '4px solid ' + colOf(s);
+      if (s.kind === 'node') r.style.marginLeft = '12px';
+      r.textContent = t.text + (t.detail ? ' (' + t.detail + ')' : '');
+      r.title = t.tip;
+      r.onclick = () => focusStep(s);
+      box.appendChild(r);
+    });
+  };
+  const base = draw;
+  draw = function () {
+    base();
+    const st = planSteps({cfg:cfgGet(), paths}, {withReturn:window.__withReturn});
+    list(st);
+    ctx.save(); ctx.setLineDash([]); ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    st.forEach(s => {
+      if (s.kind !== 'seg') return;
+      const g = segPart(s), q = g && g.cu[Math.floor(g.cu.length / 2)];
+      if (!q) return;
+      ctx.fillStyle = col.seg; ctx.beginPath(); ctx.arc(tx(q[0]), ty(q[1]), 8, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(String(s.n), tx(q[0]), ty(q[1]));
+    });
+    // Badges below and left of the point, one per node there (checkpoint, routine, stop), so they miss the labels
+    const at = {};
+    st.forEach(s => { if (s.kind === 'node') { const k = JSON.stringify(s.spot); (at[k] = at[k] || []).push(s); } });
+    Object.values(at).forEach(ns => {
+      const q = where(ns[0].spot);
+      if (!q) return;
+      ns.forEach((s, j) => {
+        const x = tx(q.x) - 12 - j * 14, y = ty(q.y) + 14;
+        ctx.fillStyle = colOf(s); ctx.fillRect(x - 6, y - 6, 12, 12);
+        ctx.fillStyle = '#fff'; ctx.fillText(s.sync ? '■' : '∥', x, y);
+      });
+    });
+    ctx.restore();
+  };
+  draw();
 }
 
 // Plotter sidebar sections the user chose to hide (shared by all plans). Hidden sections keep their settings.
@@ -291,8 +349,9 @@ const PlotterSections = (() => {
 
 const PlotterFrame = (() => {
   const IMG = 'pathPlotterImage';
-  // others: [{label, state}] of the other path plan blocks; focus: a step (pathsteps.js) to highlight, or nothing
-  function open(plan, label, others, focus) {
+  // others: [{label, state}] of the other path plan blocks; focus: a step (pathsteps.js) to highlight, or nothing;
+  // withReturn: false when the return route won't run (not the last plan), so the Program list matches the blocks
+  function open(plan, label, others, focus, withReturn) {
     return new Promise((resolve) => {
       const ov = document.createElement('div');
       ov.style.cssText = 'position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;background:#1b1d22';
@@ -332,6 +391,9 @@ const PlotterFrame = (() => {
         win.editAction = (h) => PathActions.edit(win, h);   // double-click a point, the start or the end (pathactions.js)
         win.__refs = others; win.__refsOn = true;
         win.eval('(' + plotterShowOthers.toString() + ')()');
+        win.__stepCol = STEP_COL; win.__withReturn = withReturn;
+        win.eval(planSteps.toString()); win.eval(stepText.toString());
+        win.eval('(' + plotterProgram.toString() + ')()');
         PlotterSections.apply(win);
         if (focus && typeof win.focusStep === 'function') win.focusStep(focus);
         // Opened from a routine step: the same as double-clicking its point
@@ -393,7 +455,7 @@ function openPlan(blk, focus) {
   const all = blk.workspace.getAllBlocks(true).filter(b => b.type === 'path_plan' && !b.isInFlyout);
   const others = all.map((b, i) => ({b, label:'Plan ' + (i + 1), state:parsePlan(b.getFieldValue('PLAN')).state}))
     .filter(o => o.b !== blk && o.state).map(o => ({label:o.label, state:o.state}));
-  PlotterFrame.open(parsePlan(blk.getFieldValue('PLAN')), 'Path plan ' + (all.indexOf(blk) + 1), others, focus)
+  PlotterFrame.open(parsePlan(blk.getFieldValue('PLAN')), 'Path plan ' + (all.indexOf(blk) + 1), others, focus, !laterPlan(blk))
     .then((v) => { if (v && !blk.isDeadOrDying()) blk.setFieldValue(JSON.stringify(v), 'PLAN'); });
 }
 stmt('path_plan', 'run path plan %1', [{type:'field_plan', name:'PLAN', text:'{}'}], 'paths');
@@ -464,20 +526,8 @@ const stepBlock = {
   loadExtraState(s) {
     this.step_ = s;
     if (!s) return;
-    let text, detail = s.label, tip;
-    if (s.kind === 'seg') {
-      text = 'follow segment ' + s.n;
-      tip = 'The robot drives this part of the plan. Click to see it in the Path Plotter.';
-    } else {
-      // An unnamed block routine is called "routine at <label>" by planSteps
-      if (s.type === 'checkpoint') text = 'square up on ' + s.name;
-      else if (s.type === 'stop') text = 'pause';
-      else if (s.name === 'routine at ' + s.label) { text = (s.sync ? 'run' : 'start') + ' routine at ' + s.label; detail = ''; }
-      else text = (s.sync ? 'run' : 'start') + ' routine ' + s.name;
-      tip = s.sync ? 'Runs and waits: the robot stops here until this finishes, then drives on.'
-        : 'Runs in parallel: this starts here and the robot keeps driving the next segment while it runs.';
-      this.setColour(s.sync ? STEP_COL.sync : STEP_COL.async);
-    }
+    const {text, detail, tip} = stepText(s);
+    if (s.kind === 'node') this.setColour(s.sync ? STEP_COL.sync : STEP_COL.async);
     this.setFieldValue(text, 'TEXT');
     this.setFieldValue(detail ? '(' + detail + ')' : '', 'DETAIL');
     this.setTooltip(tip);
