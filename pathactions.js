@@ -2,8 +2,8 @@
    Double-click a point, the Start or the End in the Path Plotter and a block canvas opens over the plan (edit()).
    The blocks are kept in the plan: point.blk, or the plotter's hidden actstart / actend inputs, as
    {state, n (blocks), mode 'drive' | 'wait', limit (s, '' = none), drives (uses Movement blocks)}.
-   "Keep driving": the blocks start as the robot gets there and run while it drives on (turns too).
-   "Wait here": the path goes on when they finish. Actions with Movement blocks always wait, after the actions
+   "Run in parallel": the blocks start as the robot gets there and run while it drives on (turns too).
+   "Run and wait": the path goes on when they finish. Actions with Movement blocks always wait, after the actions
    still running are done. A time limit stops the blocks (and their motors) after that many seconds.
    On the hub every action is a generator: build() turns its blocks into Python where each wait, motor move and
    loop round yields, and the planner's own waits step the running actions along (PA_PY). Loaded after app.js. */
@@ -400,7 +400,7 @@ const PathActions = (() => {
     const ov = document.createElement('div');
     ov.className = 'pa-ov';
     ov.innerHTML = '<div class="pa-card"><div class="pa-head"><b class="pa-title"></b>' +
-      '<select data-k="mode"><option value="drive">Keep driving while the blocks run</option><option value="wait">Wait here until they finish</option></select>' +
+      '<select data-k="mode"><option value="drive">Run in parallel (robot keeps driving)</option><option value="wait">Run and wait (robot stops until it finishes)</option></select>' +
       '<label>Time limit <input data-k="limit" type="number" min="0" step="0.5" placeholder="none"> s</label>' +
       '<span class="pa-grow"></span><button data-k="clear">Clear</button><button data-k="cancel">Cancel</button><button data-k="ok"><b>Done</b></button></div>' +
       '<div class="pa-hint"></div><div class="pa-ws"></div></div>';

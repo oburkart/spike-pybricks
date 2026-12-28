@@ -299,7 +299,7 @@ const PlotterFrame = (() => {
       ov.innerHTML = '<div style="display:flex;gap:8px;align-items:center;padding:6px 10px;background:' + COL.paths + ';color:#fff;font:14px system-ui,sans-serif">' +
         '<b>' + label + '</b><span data-k="others"><label><input type="checkbox" data-k="refs" checked> Show other plans</label> ' +
         '<select data-k="pick"></select> <button data-k="copy">Copy into this plan</button></span>' +
-        '<span data-k="msg" style="flex:1"></span><button data-k="secs">Sections ▾</button><button data-k="cancel">Cancel</button><button data-k="ok"><b>Done</b></button></div>' +
+        '<span data-k="msg" style="flex:1"></span><button data-k="edrt" style="display:none">Edit routine</button><button data-k="secs">Sections ▾</button><button data-k="cancel">Cancel</button><button data-k="ok"><b>Done</b></button></div>' +
         '<iframe src="' + PLOTTER_URL + '" style="flex:1;border:0;width:100%"></iframe>' +
         '<div data-k="secpanel" style="display:none;position:absolute;top:40px;right:10px;width:300px;max-height:80vh;overflow:auto;background:#fff;color:#222;' +
         'border-radius:8px;padding:10px;font:13px system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)"></div>';
@@ -334,8 +334,11 @@ const PlotterFrame = (() => {
         win.eval('(' + plotterShowOthers.toString() + ')()');
         PlotterSections.apply(win);
         if (focus && typeof win.focusStep === 'function') win.focusStep(focus);
+        // Opened from a routine step: the same as double-clicking its point
+        if (focus && focus.kind === 'node' && focus.spot) q('edrt').style.display = '';
         start = win.eval('stateJSON()');
       };
+      q('edrt').onclick = () => { if (win && focus && focus.spot) PathActions.edit(win, focus.spot); };
       let start = null;
       q('secs').onclick = () => { if (win) PlotterSections.panel(win, q('secpanel')); };
       q('refs').onchange = () => { if (win) { win.__refsOn = q('refs').checked; win.eval('draw()'); } };
