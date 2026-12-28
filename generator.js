@@ -5,7 +5,7 @@ G.addReservedWords('hub,wait,drive,timer,xbox,Port,Motor,Color,Icon,Button,Stop,
 let S;
 function resetState() {
   S = {motors:new Set(), sensors:{}, drive:false, mmRot:false, left:'A', right:'B', cm:17.5,
-       timer:false, pixel:false, xbox:false, xboxConnect:false, path:false, plan:null, warns:[], mathFns:new Set()};
+       timer:false, pixel:false, xbox:false, xboxConnect:false, path:false, plan:null, warns:[], mathFns:new Set(), log:null};
 }
 resetState();
 
@@ -72,8 +72,9 @@ G.forBlock['motor_stalled'] = (b) => [motor(b) + '.stalled()', ATOM];
 G.forBlock['motor_load'] = (b) => [motor(b) + '.load()', ATOM];
 
 // Movement
-function useDrive() { S.drive = true; S.motors.add(S.left); S.motors.add(S.right); }
-G.forBlock['move_set_motors'] = (b) => { S.left = port(b,'LEFT'); S.right = port(b,'RIGHT'); return ''; };
+// In a path action (pathactions.js, S.act) Movement blocks drive the path planner's drive base instead
+function useDrive() { if (S.act) { S.act.drives = true; S.mmRot = true; return; } S.drive = true; S.motors.add(S.left); S.motors.add(S.right); }
+G.forBlock['move_set_motors'] = (b) => { if (S.act) return ''; S.left = port(b,'LEFT'); S.right = port(b,'RIGHT'); return ''; };
 G.forBlock['move_set_cm'] = (b) => {
   const k = fld(b,'UNIT') === 'in' ? 2.54 : 1;
   const n = parseFloat(val(b,'CM')); if (!isNaN(n)) { S.cm = n * k; return ''; }
@@ -231,17 +232,180 @@ function libraryCode(id, seen, warns) {
   return out;
 }
 
-function generatePybricks(workspace) {
+// ---------- block log (only for ▶ runs: show code, downloads and the folder get the plain program) ----------
+// Every statement block is wrapped: _lg.go(n) before it and _lg.end(n, ...) after it, which prints one short line
+// "@@L n t ms level skipped info" (hublog.js reads it). Blocks are numbered top to bottom of the workspace, and
+// window.__genLogMap gives each number its text, category and nesting depth, so the hub doesn't send them.
+// Motor and drive moves that would wait are started with wait=False and watched, so a stall shows while it happens.
+const LOG_CAT = Object.fromEntries(Object.entries(COL).map(([k, v]) => [v.toLowerCase(), k]));
+const LOG_WATCH = /^(motor_run_for|motor_go_to|motor_run_time)$/;
+const LOG_DRIVE = /^(move_for|move_steer_for|move_start|move_steer_start|move_stop|path_drive)$/;
+function blockCat(b) {
+  const t = b.type;
+  if (/^(ctl_wait|ctl_wait_until|pb_wait_ms|wait_button)$/.test(t)) return 'wait';
+  if (t === 'pb_print' || t === 'text_print') return 'print';
+  if (/^path_/.test(t)) return 'paths';
+  if (/^(procedures_call|lib_call)/.test(t)) return 'myblocks';
+  if (/^controls_/.test(t)) return 'control';
+  if (/^(variables_|math_change)/.test(t)) return 'variables';
+  return LOG_CAT[String(b.getColour()).toLowerCase()] || 'other';
+}
+// What the block says, with its inputs filled in: "A run clockwise for 1 rotations"
+function blockText(b) {
+  const out = [];
+  b.inputList.forEach(inp => {
+    inp.fieldRow.forEach(f => { const t = f.getText && f.getText(); if (t && t.trim()) out.push(t.trim()); });
+    const c = inp.connection && inp.connection.type === Blockly.ConnectionType.INPUT_VALUE && inp.connection.targetBlock();
+    if (c) out.push(c.toString(40));
+  });
+  const s = out.join(' ').replace(/\s+/g, ' ').trim();
+  return s.length > 90 ? s.slice(0, 88) + '\u2026' : s;
+}
+const hasStatements = (b) => b.inputList.some(i => i.connection && i.connection.type === Blockly.ConnectionType.NEXT_STATEMENT);
+const logInfo = (b, d) => ({t:blockText(b), c:blockCat(b), d, box:hasStatements(b), id:b.id});
+function logNumber(ws) {
+  const ids = new Map(), map = [null];
+  const walk = (b, d) => {
+    for (; b; b = b.getNextBlock()) {
+      const top = /^(program_start|procedures_def)/.test(b.type);
+      if (!top && !b.outputConnection) { ids.set(b.id, map.length); map.push(logInfo(b, d)); }
+      b.inputList.forEach(i => { if (i.connection && i.connection.type === Blockly.ConnectionType.NEXT_STATEMENT) walk(i.connection.targetBlock(), d + 1); });
+    }
+  };
+  ws.getTopBlocks(true).forEach(b => walk(b, 0));
+  return {ids, map};
+}
+function logWrap(b, code) {
+  let n = S.log.ids.get(b.id);
+  if (n === undefined) {   // a block of an imported program
+    let d = 0; for (let p = b.getSurroundParent(); p; p = p.getSurroundParent()) d++;
+    n = S.log.map.length; S.log.ids.set(b.id, n); S.log.map.push(logInfo(b, d));
+  }
+  const t = '_t' + n, ty = b.type;
+  let pre = t + ' = _lg.go(' + n + ')\n', what = "''", post = '';
+  if (/^motor_/.test(ty) && b.getField('PORT')) {
+    const P = port(b), m = 'motor_' + P, p = '_p' + n, ms = "(('" + P + "', " + m + '),)';
+    pre += p + ' = ' + m + '.angle()\n';
+    if (LOG_WATCH.test(ty) && /^[^\n]*\)\n$/.test(code)) code = code.replace(/\)\n$/, ', wait=False)\n') + '_lg.watch(' + m + ', ' + n + ', ' + ms + ')\n';
+    what = ty === 'motor_run_stalled' ? "'stopped at %d deg (stalled, as it should)' % " + m + '.angle()'
+      : '_lg.mot(' + m + ", '" + P + "', 'moved %d deg, now at %d deg' % (" + m + '.angle() - ' + p + ', ' + m + '.angle()))';
+  } else if (LOG_DRIVE.test(ty) && S.drive) {
+    const p = '_p' + n, a = '_a' + n, h = '_h' + n;
+    const ms = "(('" + S.left + "', motor_" + S.left + "), ('" + S.right + "', motor_" + S.right + '))';
+    pre += p + ' = drive.distance()\n' + a + ' = drive.angle()\n' + h + ' = hub.imu.heading()\n';
+    if (ty === 'move_for' && /^drive\.(straight|turn)\([^\n]*\)\n$/.test(code)) code = code.replace(/\)\n$/, ', wait=False)\n') + '_lg.watch(drive, ' + n + ', ' + ms + ')\n';
+    // Moves: did the gyro turn as much as the wheels say? A difference means a knock or slipping wheels
+    if (/^(move_for|move_steer_for|path_drive)$/.test(ty)) post = '_lg.hd(drive.angle() - ' + a + ', hub.imu.heading() - ' + h + ')\n';
+    what = "'drove %d mm, turned %d deg, heading %d deg' % (drive.distance() - " + p + ', drive.angle() - ' + a + ', hub.imu.heading())';
+  }
+  return pre + code + post + '_lg.end(' + n + ', ' + t + ', ' + what + ')\n';
+}
+const scrubBase = G.scrub_;
+G.scrub_ = function (block, code, thisOnly) {
+  if (S.log && typeof code === 'string' && code && !block.outputConnection) code = logWrap(block, code);
+  return scrubBase.call(this, block, code, thisOnly);
+};
+// The hub side. Line: "@@L n t ms level skipped codes info". Level g = block starts (printed before it runs, so the
+// editor can highlight it as the robot moves), o = done, w = done with an issue, e = error, b = program start.
+// Codes: sA = motor A stalled, d = drive base stalled, h12 = gyro turned 12 deg more than the wheels, - = none.
+// Lines of a block that repeats quickly are thinned to one per 100 ms (issues always print); the next printed
+// line says how many were left out, so a fast loop doesn't flood the Bluetooth link.
+const logPy = (n) => [
+  '# ---- block log (added for this run only) ----',
+  'class _Log:',
+  '    def __init__(self, n):',
+  '        self.sw = StopWatch()',
+  '        self.n = 0',
+  '        self.st = 0',
+  '        self.bad = []',
+  '        self.ho = 0',
+  '        self.last = [-1000] * (n + 1)',
+  '        self.lastg = [-1000] * (n + 1)',
+  '        self.skip = [0] * (n + 1)',
+  "        print('@@L 0 0 0 b 0 - battery %d mV' % hub.battery.voltage())",
+  '    def go(self, n):',
+  '        self.n = n',
+  '        t = self.sw.time()',
+  '        if t - self.lastg[n] >= 100:',
+  "            print('@@L', n, t, 0, 'g', 0, '-', '')",
+  '            self.lastg[n] = t',
+  '        return self.sw.time()',
+  '    def codes(self, st, bad, ho):',
+  "        c = ['s' + p for p in bad]",
+  '        if st and not bad:',
+  "            c.append('d')",
+  '        if ho:',
+  "            c.append('h%d' % ho)",
+  "        return ','.join(c) if c else '-'",
+  '    def watch(self, d, n, ms):',
+  '        t0 = self.sw.time()',
+  '        st = 0',
+  '        told = False',
+  '        bad = []',
+  "        stalled = getattr(d, 'stalled', None)  # older firmware: no stalled() on the drive base",
+  '        while not d.done():',
+  '            wait(5)',
+  '            if stalled and stalled():',
+  '                st += 5',
+  '                for p, m in ms:',
+  '                    if p not in bad and m.stalled():',
+  '                        bad.append(p)',
+  '                if st >= 300 and not told:',
+  '                    told = True',
+  '                    t = self.sw.time()',
+  "                    print('@@L', n, t, t - t0, 'w', 0, self.codes(st, bad, 0), 'stalled, still trying')",
+  '        self.st = st',
+  '        self.bad = bad',
+  '    def mot(self, m, p, info):',
+  '        if not self.st and m.stalled():',
+  '            self.st = 1',
+  '            self.bad = [p]',
+  '        return info',
+  '    def hd(self, wheels, gyro):',
+  '        off = (gyro - wheels + 180) % 360 - 180',
+  '        if abs(off) > 4 + abs(wheels) / 20:',
+  '            self.ho = int(off)',
+  "    def end(self, n, t0, info=''):",
+  '        t = self.sw.time()',
+  '        c = self.codes(self.st, self.bad, self.ho)',
+  '        if self.st:',
+  "            info += ', stalled %.1f s' % (self.st / 1000) if self.st > 1 else ', stalled at the end'",
+  '        if self.ho:',
+  "            info += ', gyro and wheels differ by %d deg' % self.ho",
+  '        self.st = 0',
+  '        self.bad = []',
+  '        self.ho = 0',
+  "        lv = 'o' if c == '-' else 'w'",
+  "        if lv == 'o' and t - self.last[n] < 100:",
+  '            self.skip[n] += 1',
+  '            return',
+  "        print('@@L', n, t, t - t0, lv, self.skip[n], c, info)",
+  '        self.last[n] = t',
+  '        self.skip[n] = 0',
+  '    def fail(self, e):',
+  "        print('@@L', self.n, self.sw.time(), 0, 'e', 0, '-', repr(e))",
+  '_lg = _Log(' + n + ')'
+].join('\n');
+
+function generatePybricks(workspace, opts) {
   resetState();
+  if (opts && opts.log) S.log = logNumber(workspace);
   const warns = [];
   const seen = new Set();
   let libs = '';
   workspace.getBlocksByType('import_program', false).forEach(b => { libs += libraryCode(b.getFieldValue('PROG'), seen, warns); });
+  if (typeof PathActions !== 'undefined') PathActions.build(workspace);   // blocks at path plan points, before the main code
   let body = G.workspaceToCode(workspace);
   body = mpyFix(fixLists(body, workspace));
+  // Logged runs: an error is reported with the block that was running, then raised as before
+  if (S.log) body = 'try:\n' + (body.replace(/^\s+/, '').replace(/^(?=.)/gm, '    ') || '    pass\n') +
+    '\nexcept Exception as _e:\n    _lg.fail(_e)\n    raise\n';
+  window.__genLogMap = S.log ? S.log.map : [];
+  window.__genDrivePorts = S.drive ? [S.left, S.right] : [];   // so a stall can be told apart: wheel or attachment
   if (S.plan) planWarnings();
   S.warns.forEach(w => warns.push(w));
   window.__genWarnings = warns;
+  window.__genModules = planModules();   // hub modules to send with this program (path.js)
   const h = [];
   h.push('from pybricks.hubs import PrimeHub');
   h.push('from pybricks.pupdevices import Motor, ColorSensor, UltrasonicSensor, ForceSensor');
@@ -253,10 +417,10 @@ function generatePybricks(workspace) {
   h.push('', 'hub = PrimeHub()');
   [...S.motors].sort().forEach(p => {
     const rev = (S.drive && p === S.left) ? ', Direction.COUNTERCLOCKWISE' : '';
-    h.push('motor_' + p + ' = Motor(Port.' + p + rev + ')');
+    h.push('motor_' + p + ' = Motor(Port.' + p + rev + ')' + RobotPorts.comment(p));
     h.push('speed_' + p + ' = 750  # deg/s (75%)');
   });
-  Object.keys(S.sensors).sort().forEach(p => h.push('sensor_' + p + ' = ' + S.sensors[p] + '(Port.' + p + ')'));
+  Object.keys(S.sensors).sort().forEach(p => h.push('sensor_' + p + ' = ' + S.sensors[p] + '(Port.' + p + ')' + RobotPorts.comment(p)));
   if (S.drive || S.mmRot) h.push('MM_PER_ROT = ' + Number((S.cm * 10).toFixed(2)));
   if (S.drive) {
     h.push('drive = DriveBase(motor_' + S.left + ', motor_' + S.right + ', wheel_diameter=' + (S.cm * 10 / Math.PI).toFixed(1) + ', axle_track=112)');
@@ -265,10 +429,13 @@ function generatePybricks(workspace) {
     if (S.path) h.push('drive.use_gyro(True)', PATH_PY);
   }
   if (S.plan) h.push(...planHeader());
+  if (S.plan && S.pa && S.pa.used) h.push(...PathActions.header());
+  if (S.plan && S.log && S.planSteps) h.push(PLAN_STEPS_PY);   // which plan step is running (path.js)
   if (S.xbox && !S.xboxConnect) h.push('xbox = XboxController()  # waits for the controller to connect');
   if (S.pixel) h.push('pixel_brightness = 100');
   if (S.timer) h.push('timer = StopWatch()');
   if (S.mathFns.size) h.push('', ...mathHeader());
+  if (S.log) h.push('', logPy(S.log.map.length - 1));
   h.push('', '');
   return h.join('\n') + libs + body.replace(/^\s+/, '');
 }

@@ -555,8 +555,124 @@ G.forBlock['path_plan'] = (b) => {
   // must not drive home before the blocks after this plan run
   if (laterPlan(b)) body = body.replace(/^ {4}\("(return_to_start|go_to_end)", [^\n]*\),\n/gm, '');
   if (typeof PathActions !== 'undefined') body = PathActions.body(b.id, body);   // blocks at the plan's points
+  if (S.log) body = planStepsLog(b, body);
   return PLAN_OPEN + JSON.stringify(v.state) + ' ----\n' + body.trim() + '\n' + PLAN_CLOSE + '\n';
 };
+// Block log (▶ runs only): the steps under the plan have log numbers like other blocks (logNumber walks STEPS), so
+// the hub prints a start line for each step as the robot gets there and runview.js highlights it. Per path: the
+// number of its first segment and its marks, the points where segments end, each with the nodes there and the next
+// segment of the same path. Start nodes go before the run; end nodes go with the last mark.
+const PLAN_STEPS_TAG = '  # block log';
+function planStepsLog(b, body) {
+  const inp = b.getInput('STEPS'), spec = {}, first = [];
+  let cur = null, mark = null;
+  for (let c = inp && inp.connection.targetBlock(); c; c = c.getNextBlock()) {
+    const s = c.step_, n = S.log.ids.get(c.id);
+    if (!s || n === undefined) continue;
+    if (s.kind === 'seg') {
+      const name = String(s.pathName).replace(/[^\w]/g, '_');
+      if (!cur || cur.name !== name) cur = spec[name] = {name, n, marks:[]};
+      else if (mark) mark.next = n;
+      // Path points count the path's start as 0, so plotter point k is k + 1; -1 = the last one (return route)
+      mark = {i:s.to < 0 ? -1 : s.to + 1, nodes:[], next:0};
+      cur.marks.push(mark);
+    } else if (s.spot && s.spot.t === 's') first.push(n);
+    else if (mark) mark.nodes.push(n);
+  }
+  const tup = (a) => '(' + a.join(', ') + (a.length === 1 ? ',' : '') + ')';
+  const names = Object.keys(spec);
+  const L = body.split('\n'), r = L.findIndex(l => /^(_act_points\(|_pa_start\(\)|if robot\.(run_sequence|select_with_buttons)\()/.test(l));
+  if ((!names.length && !first.length) || r < 0) return body;
+  S.planSteps = true;
+  L.splice(r, 0, '_plan_steps(PATHS, {' + names.map(k => '"' + k + '": (' + spec[k].n + ', [' +
+    spec[k].marks.map(m => '(' + m.i + ', ' + tup(m.nodes) + ', ' + m.next + ')').join(', ') + '])').join(', ') + '}, ' + tup(first) + ')' + PLAN_STEPS_TAG);
+  return L.join('\n');
+}
+// Hub side of the above, once per logged program (after the path actions, so it wraps their follow and wait).
+// A mark counts as reached like a keep-driving action: within 40 mm, or past its closest point. The next segment
+// starts when the robot is 40 mm away again, so a stop or a routine that waits stays lit while it runs.
+const PLAN_STEPS_PY = [
+  '# ---- path plan steps for the block log (added for this run only) ----',
+  'import fll_paths as _sfp',
+  "_sr = getattr(robot, 'robot', robot)",
+  '_sspec = {}',
+  '_snow = []',
+  '_snext = None',
+  '',
+  '',
+  '# spec: {path name: (first segment, [(point index, (node, ...), next segment or 0), ...])}, first: the start nodes',
+  'def _plan_steps(paths, spec, first):',
+  '    _sspec.clear()',
+  '    for name in spec:',
+  '        if name not in paths:',
+  '            continue',
+  '        p = paths[name]',
+  "        if hasattr(robot, '_path'):",
+  '            p = robot._path(p)',
+  '        n, marks = spec[name]',
+  '        _sspec[id(p)] = (n, [(p.points[i][0], p.points[i][1], ns, nx) for i, ns, nx in marks])',
+  '    for n in first:',
+  '        _lg.go(n)',
+  '',
+  '',
+  'def _sreach(m, now):',
+  '    global _snext',
+  '    for n in m[2]:',
+  '        _lg.go(n)',
+  '    if m[3] and now:',
+  '        _lg.go(m[3])',
+  '    elif m[3]:',
+  '        _snext = (m[0], m[1], m[3])',
+  '',
+  '',
+  'def _stick():',
+  '    global _snext',
+  '    if _snext and ((_sr.x - _snext[0]) ** 2 + (_sr.y - _snext[1]) ** 2) ** 0.5 > 40:',
+  '        _lg.go(_snext[2])',
+  '        _snext = None',
+  '    while _snow and not _snext:',
+  '        m = _snow[0]',
+  '        d = ((_sr.x - m[0]) ** 2 + (_sr.y - m[1]) ** 2) ** 0.5',
+  '        if d > 40 and not (d > m[4] + 10 and m[4] < 150):',
+  '            m[4] = min(m[4], d)',
+  '            break',
+  '        _snow.pop(0)',
+  '        _sreach(m, False)',
+  '',
+  '',
+  '_swait0 = _sfp.wait',
+  '',
+  '',
+  'def _swait(ms):',
+  '    _stick()',
+  '    _swait0(ms)',
+  '',
+  '',
+  '_sfollow0 = _sr.follow',
+  '',
+  '',
+  'def _sfollow(path, speed=None):',
+  '    global _snow, _snext',
+  '    s = _sspec.get(id(path))',
+  '    if s:',
+  '        _lg.go(s[0])',
+  '    _snow = [[m[0], m[1], m[2], m[3], 1e9] for m in s[1]] if s else []',
+  '    try:',
+  '        _sfollow0(path, speed)',
+  '    finally:',
+  '        left = _snow',
+  '        _snow = []',
+  '        if _snext:',
+  '            _lg.go(_snext[2])',
+  '        _snext = None',
+  '    for m in left:  # marks the path went past without coming close, and its end',
+  '        _sreach(m, True)',
+  '',
+  '',
+  '_sfp.wait = _swait',
+  '_sr.follow = _sfollow',
+  '# ---- end of path plan steps ----'
+].join('\n');
 // Is there another path plan with paths after this block (in the blocks that follow it, or inside them)?
 function laterPlan(b) {
   const after = (n) => { for (; n; n = n.getNextBlock()) if (n.getDescendants(false).some(isPlan)) return true; return false; };
