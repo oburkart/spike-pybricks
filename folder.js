@@ -27,10 +27,19 @@ const FolderSync = (() => {
     const w = await fh.createWritable(); await w.write(text); await w.close();
   }
   async function rm(name) { try { await dir.removeEntry(name); } catch (e) {} }
-  function baseFor(p) {
+  async function readJson(name) {
+    try { return JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text()); } catch (e) { return null; }
+  }
+  // The folder may be shared with other computers, so check the file itself, not just this browser's map
+  async function owns(b, id) { const j = await readJson(b + '.json'); return !!(j && j.id === id); }
+  async function taken(b, id) {
+    if (Object.keys(map).some(k => k !== id && map[k].base === b)) return true;
+    const j = await readJson(b + '.json');
+    return !!(j && j.id !== id);
+  }
+  async function baseFor(p) {
     const base = safe(p.name); let cand = base, n = 1;
-    const taken = (b) => Object.keys(map).some(id => id !== p.id && map[id].base === b);
-    while (taken(cand)) { n++; cand = base + ' (' + n + ')'; }
+    while (await taken(cand, p.id)) { n++; cand = base + ' (' + n + ')'; }
     return cand;
   }
   function fail(e) {
@@ -45,6 +54,7 @@ const FolderSync = (() => {
       if (h) { dir = h; api.name = h.name; api.state = (await perm(h, false)) ? 'ready' : 'needs'; }
     } catch (e) {}
     emit();
+    if (api.state === 'ready') api.importAll().catch(fail);
   };
 
   api.choose = async () => {
@@ -52,12 +62,12 @@ const FolderSync = (() => {
     dir = h; api.name = h.name; map = {};
     await kvSet('dir', h); await kvSet('map', map);
     api.state = 'ready'; emit();
-    api.syncAll();
+    pullThenSync().catch(fail);
   };
 
   api.reconnect = async () => {
     if (!dir) return;
-    if (await perm(dir, true)) { api.state = 'ready'; emit(); api.syncAll(); }
+    if (await perm(dir, true)) { api.state = 'ready'; emit(); pullThenSync().catch(fail); }
   };
 
   api.disconnect = async () => { dir = null; api.state = 'none'; api.name = ''; map = {}; await kvSet('dir', null); await kvSet('map', {}); emit(); };
@@ -66,24 +76,39 @@ const FolderSync = (() => {
     if (api.state !== 'ready' || importing || !dir) return;
     chain = chain.then(async () => {
       try {
-        const base = baseFor(p), old = map[p.id];
-        if (old && old.base !== base) { await rm(old.base + '.json'); await rm(old.base + '.py'); }
+        const base = await baseFor(p), old = map[p.id];
+        // Another computer sharing the folder saved a newer copy: keep it
+        const disk = await readJson(base + '.json');
+        if (disk && (disk.modified || 0) > (p.modified || 0)) {
+          if (api.onError) api.onError('“' + p.name + '” not saved: the folder has a newer copy (use Load programs from this folder)');
+          return;
+        }
+        if (old && old.base !== base && await owns(old.base, p.id)) { await rm(old.base + '.json'); await rm(old.base + '.py'); }
         await writeText(base + '.json', JSON.stringify(Projects.toFile(p), null, 1));
-        let py = null;
+        let py = null, given = {};
         if (p.kind === 'py') py = p.code || '';
-        else { try { py = generateFromState(p.workspace); } catch (e) { py = null; } }
-        if (py !== null) await writeText(base + '.py', py);
+        else { try { py = generateFromState(p.workspace); given = window.__genModules || {}; } catch (e) { py = null; } }
+        if (py !== null) { await writeText(base + '.py', py); await writeModules(py, given); }
         map[p.id] = {base}; await kvSet('map', map);
         if (api.onSaved) api.onSaved(new Date());
       } catch (e) { fail(e); }
     });
   };
 
+  // Hub modules a program imports (fll_paths.py), written next to it so the folder also runs in Pybricks Code.
+  // A planner that can't be loaded is skipped: the program itself is still saved.
+  const written = {};
+  async function writeModules(py, given) {
+    let m = {};
+    try { m = await HubModules.forCode(py, given); } catch (e) { return; }
+    for (const n of Object.keys(m)) if (written[n] !== m[n]) { await writeText(n + '.py', m[n]); written[n] = m[n]; }
+  }
+
   api.remove = (id) => {
     if (api.state !== 'ready' || !dir) return;
     chain = chain.then(async () => {
       const old = map[id]; if (!old) return;
-      await rm(old.base + '.json'); await rm(old.base + '.py');
+      if (await owns(old.base, id)) { await rm(old.base + '.json'); await rm(old.base + '.py'); }
       delete map[id]; await kvSet('map', map);
     }).catch(fail);
   };
@@ -93,9 +118,11 @@ const FolderSync = (() => {
   // Load programs from the folder (new ones, or ones that are newer than the browser copy)
   api.importAll = async () => {
     let added = 0, updated = 0;
-    if (!dir) return {added, updated};
+    const ids = [];
+    if (!dir || importing) return {added, updated, ids};
     importing = true;
     try {
+      await chain;   // let pending saves finish first
       for await (const h of dir.values()) {
         if (h.kind !== 'file' || !/\.json$/i.test(h.name)) continue;
         try {
@@ -107,12 +134,20 @@ const FolderSync = (() => {
           Projects.put({id:j.id, name:j.name, kind:j.kind || 'blocks', modified:j.modified || Date.now(),
             workspace:j.workspace, code:j.code, exports:j.exports || [], importedVars:j.importedVars || []});
           if (local) updated++; else added++;
+          ids.push(j.id);
         } catch (e) {}
       }
       await kvSet('map', map);
     } finally { importing = false; }
-    return {added, updated};
+    if (ids.length && api.onImported) api.onImported(ids);
+    return {added, updated, ids};
   };
+
+  // Load newer programs from the folder before writing, so an old copy here never replaces a newer one from another computer
+  async function pullThenSync() { await api.importAll(); api.syncAll(); }
+
+  // Pick up programs saved by another computer sharing the folder when this window gets focus again
+  window.addEventListener('focus', () => { if (api.state === 'ready') api.importAll().catch(fail); });
 
   return api;
 })();

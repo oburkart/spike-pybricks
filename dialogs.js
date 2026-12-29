@@ -314,7 +314,7 @@ const Dialogs = (() => {
   function choice(title, message, options) {
     return new Promise((resolve) => {
       const c = open('<div class="dlg-title">' + esc(title) + '</div><button class="dlg-x" data-act="x">\u2715</button>' +
-        '<div class="dlg-body"><div class="dlg-msg">' + esc(message) + '</div><div class="choice-list">' +
+        '<div class="dlg-body"><div class="dlg-msg">' + esc(message).replace(/\n/g, '<br>') + '</div><div class="choice-list">' +
         options.map(o => '<button data-v="' + esc(o.value) + '">' + esc(o.label) + '</button>').join('') + '</div></div>');
       c.addEventListener('click', (e) => {
         if (e.target.dataset && e.target.dataset.act === 'x') { close(); resolve(null); return; }
@@ -324,5 +324,5 @@ const Dialogs = (() => {
     });
   }
 
-  return {askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, toolboxDialog, settingsDialog, choice};
+  return {open, askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, toolboxDialog, settingsDialog, choice};
 })();

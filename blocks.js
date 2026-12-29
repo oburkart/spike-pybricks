@@ -4,8 +4,8 @@ const COL = {
   events:'#FFBF00', control:'#FFAB19', sensors:'#2FC5F2', operators:'#2DB84B',
   variables:'#FF8C1A', lists:'#FF661A', myblocks:'#FF5470', pybricks:'#5B6EE1', xbox:'#3E9B3E'
 };
-const PORTS = ['A','B','C','D','E','F'].map(p => [p, p]);
-const portF = (n) => ({type:'field_dropdown', name:n || 'PORT', options:PORTS});
+// Port menus show the names from the robot setup (robot.js), with that kind of device first
+const portF = (n, kind, rotate) => ({type:'field_dropdown', name:n || 'PORT', options:() => RobotPorts.options(kind || 'motor', rotate)});
 const numIn = (n) => ({type:'input_value', name:n, check:'Number'});
 const anyIn = (n) => ({type:'input_value', name:n});
 const dd = (name, opts) => ({type:'field_dropdown', name, options:opts});
@@ -118,7 +118,7 @@ stmt('move_steer_for', 'move steering %1 for %2 %3', [numIn('STEER'), numIn('VAL
 stmt('move_steer_start', 'start moving steering %1', [numIn('STEER')], 'movement');
 stmt('move_stop', 'stop moving', [], 'movement');
 stmt('move_set_speed', 'set movement speed to %1 %', [numIn('SPD')], 'movement');
-stmt('move_set_motors', 'set movement motors to %1 + %2', [portF('LEFT'), portF('RIGHT')], 'movement');
+stmt('move_set_motors', 'set movement motors to %1 + %2', [portF('LEFT'), portF('RIGHT', 'motor', 1)], 'movement');
 stmt('move_set_cm', 'set 1 motor rotation to %1 %2', [numIn('CM'), dd('UNIT',unitOpts('cm','in'))], 'movement');
 
 // Light
@@ -147,12 +147,12 @@ stmt('ctl_wait_until', 'wait until %1', [{type:'input_value', name:'COND', check
 stmt('ctl_stop', 'stop program', [], 'control');
 
 // Sensors
-expr('sensor_color', '%1 color', [portF()], 'sensors', null);
-expr('sensor_is_color', '%1 color is %2', [portF(), dd('COLOR',COLORS)], 'sensors', 'Boolean');
-expr('sensor_reflect', '%1 reflected light', [portF()], 'sensors', 'Number');
-expr('sensor_distance', '%1 distance in %2', [portF(), dd('UNIT',unitOpts('cm','mm','in'))], 'sensors', 'Number');
-expr('sensor_force', '%1 force in N', [portF()], 'sensors', 'Number');
-expr('sensor_pressed', '%1 pressed?', [portF()], 'sensors', 'Boolean');
+expr('sensor_color', '%1 color', [portF(null, 'color')], 'sensors', null);
+expr('sensor_is_color', '%1 color is %2', [portF(null, 'color'), dd('COLOR',COLORS)], 'sensors', 'Boolean');
+expr('sensor_reflect', '%1 reflected light', [portF(null, 'color')], 'sensors', 'Number');
+expr('sensor_distance', '%1 distance in %2', [portF(null, 'distance'), dd('UNIT',unitOpts('cm','mm','in'))], 'sensors', 'Number');
+expr('sensor_force', '%1 force in N', [portF(null, 'force')], 'sensors', 'Number');
+expr('sensor_pressed', '%1 pressed?', [portF(null, 'force')], 'sensors', 'Boolean');
 expr('hub_button', '%1 button pressed?', [dd('BTN',BUTTONS)], 'sensors', 'Boolean');
 expr('hub_angle', '%1 angle in %2', [dd('AXIS',[['pitch','PITCH'],['roll','ROLL'],['yaw','YAW']]), dd('UNIT',TURN_UNITS)], 'sensors', 'Number');
 expr('sensor_timer', 'timer', [], 'sensors', 'Number');

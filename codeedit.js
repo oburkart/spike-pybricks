@@ -92,12 +92,12 @@ const CodeEditor = (() => {
     box.innerHTML = '<div class="ce-body"><div class="ce-gutter"><div class="ce-nums"></div></div>' +
       '<div class="ce-main"><div class="ce-line"></div><pre class="ce-hl" aria-hidden="true"></pre><div class="ce-sq"></div>' +
       '<span class="ce-measure" aria-hidden="true">MMMMMMMMMM</span></div></div><div class="ce-probs" hidden></div>' +
-      '<div class="ce-status"><span class="ce-pos"></span><span class="ce-count"></span><span class="ce-msg"></span><span>Python · Spaces: 4</span></div>';
+      '<div class="ce-status"><span class="ce-pos"></span><span class="ce-count"></span><span class="ce-msg"></span><span class="ce-note" hidden></span><span>Python · Spaces: 4</span></div>';
     ta.parentNode.insertBefore(box, ta);
     box.querySelector('.ce-main').appendChild(ta);
     ta.spellcheck = false; ta.setAttribute('wrap', 'off');
     const q = (c) => box.querySelector(c), nums = q('.ce-nums'), hl = q('.ce-hl'), band = q('.ce-line'), pos = q('.ce-pos'), msg = q('.ce-msg');
-    const sq = q('.ce-sq'), probsEl = q('.ce-probs'), countEl = q('.ce-count'), measure = q('.ce-measure');
+    const sq = q('.ce-sq'), probsEl = q('.ce-probs'), countEl = q('.ce-count'), measure = q('.ce-measure'), noteEl = q('.ce-note');
     let count = -1, curLine = -1, ext = null, problems = [], lintT = null;
     const raw = () => desc.get.call(ta);
     const metric = (p) => parseFloat(getComputedStyle(ta)[p]) || 0;
@@ -185,6 +185,12 @@ const CodeEditor = (() => {
       ta.setSelectionRange(a, b); insert(neu);
       ta.setSelectionRange(a, a + neu.length);
     }
+    // Suggestions, the argument tip, automatic imports and closing brackets and quotes (pyassist.js).
+    // Its keydown runs before the editor keys below, so it can take Enter and Tab while its list is open.
+    let noteT = null;
+    const note = (text) => { noteEl.textContent = text; noteEl.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 5000); };
+    if (typeof PyAssist !== 'undefined') PyAssist.attach(ta, {insert, raw, metric, measure, note});
+
     ta.addEventListener('keydown', (e) => {
       const v = raw(), s = ta.selectionStart, en = ta.selectionEnd, ls = v.lastIndexOf('\n', s - 1) + 1;
       const multi = v.slice(s, en).includes('\n');

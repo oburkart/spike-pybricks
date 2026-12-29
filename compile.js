@@ -16,9 +16,9 @@ async function loadMpy() {
   return _compile;
 }
 
-async function compilePy(source) {
+async function compilePy(source, fileName) {
   const compile = await loadMpy();
-  const res = await withTimeout(compile('main.py', source, null, MPY_WASM), 30000, 'Compiling');
+  const res = await withTimeout(compile(fileName || 'main.py', source, null, MPY_WASM), 30000, 'Compiling');
   const mpy = res && (res.mpy || (res instanceof Uint8Array ? res : null));
   if (!mpy || (res.status !== undefined && res.status !== 0)) {
     const msg = ((res && res.err) || []).join('\n') || ((res && res.out) || []).join('\n') || 'unknown compile error';

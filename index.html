@@ -13,6 +13,7 @@
   <div id="tab"><input id="projectName" value="" spellcheck="false"><button id="tabClose" class="icon-btn">&times;</button></div>
   <button id="exportsBtn" class="pill" title="Choose what other programs can import">Public items…</button>
   <span id="fsState"></span>
+  <button id="robotBtn" class="pill" title="What is plugged into each port, and what it is called">&#129302; Robot setup</button>
   <button id="settingsBtn" class="pill" title="Settings">&#9881; Settings</button>
   <button id="newBtn" class="icon-btn plus" title="New program">+</button>
 </header>
@@ -35,6 +36,7 @@
     </div>
     <div id="bottomRight">
       <span id="hubLabel">SPIKE&trade; Prime &middot; Pybricks</span>
+      <button id="diagBtn" class="round small" title="Live hub diagnostics: motors, sensors, battery">live</button>
       <button id="codeBtn" class="round small" title="Show Python code">&lt;/&gt;</button>
       <button id="stopBtn" class="round" title="Stop program" disabled>&#9632;</button>
       <button id="playBtn" class="round" title="Run on hub" disabled>&#9654;</button>
@@ -92,8 +94,33 @@
 </main>
 
 <div id="console" hidden>
-  <div class="con-head"><b>Hub</b><span id="conState"></span><span class="grow"></span><button id="conClear" class="icon-btn">clear</button><button id="conClose" class="icon-btn">&times;</button></div>
-  <pre id="conOut"></pre>
+  <div class="con-head"><b>Hub</b><span id="conState"></span><span class="grow"></span>
+    <button id="conLast" class="icon-btn" title="Show the whole log of the last program run">last run</button>
+    <button id="conSave" class="icon-btn" title="Download the log of the last program run (.txt)">save log</button>
+    <button id="conClear" class="icon-btn" title="Clear the screen (the run log keeps everything)">clear</button>
+    <button id="conBig" class="icon-btn" title="Expand the console">&#x2922;</button>
+    <button id="conClose" class="icon-btn">&times;</button></div>
+  <div class="con-tools">
+    <select id="conSort" title="Order of the rows">
+      <option value="run">run order</option><option value="stack">top to bottom of the stack</option><option value="slow">slowest first</option></select>
+    <select id="conTime" title="Timestamps">
+      <option value="both">since start + clock</option><option value="rel">since start</option><option value="clock">clock time</option><option value="none">no times</option></select>
+    <label title="Only warnings and errors"><input type="checkbox" id="conIssues"> issues only</label>
+    <span id="conChips"></span></div>
+  <div id="conOut"></div>
+</div>
+
+<div id="diag" hidden>
+  <div class="dg-head"><b>Live hub</b><span class="grow"></span>
+    <button id="diagRun" class="sp-btn">Start live view</button><button id="diagClose" class="icon-btn">&times;</button></div>
+  <div id="diagMsg" class="dg-msg"></div>
+  <div id="diagFlags" class="dg-flags"></div>
+  <div id="diagBody">
+    <div class="dg-card"><div class="dg-port">Hub</div>
+      <div id="diagHub"></div>
+      <div class="dg-acts"><button id="diagHeading">heading = 0</button><button id="diagScan">rescan ports</button></div></div>
+    <div id="diagPorts"></div>
+  </div>
 </div>
 
 <div id="dlg" hidden></div>
@@ -118,16 +145,25 @@
 <script src="folder.js"></script>
 <script src="hub.js"></script>
 <script src="compile.js"></script>
+<script src="modules.js"></script>
 <script src="dialogs.js"></script>
+<script src="robot.js"></script>
 <script src="blocks.js"></script>
 <script src="generator.js"></script>
 <script src="path.js"></script>
+<script src="pathsteps.js"></script>
 <script src="mathexpr.js"></script>
 <script src="toolbox.js"></script>
 <script src="diagnose.js"></script>
+<script src="pyapi.js"></script>
+<script src="pyassist.js"></script>
 <script src="codeedit.js"></script>
 <script src="pyparse.js"></script>
+<script src="hublog.js"></script>
+<script src="diag.js"></script>
+<script src="runview.js"></script>
 <script src="app.js"></script>
+<script src="pathactions.js"></script>
 <script src="panel.js"></script>
 <script src="multiselect.js"></script>
 <script src="tutorials.js"></script>

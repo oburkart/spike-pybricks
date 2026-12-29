@@ -14,7 +14,10 @@ const MultiSelect = (() => {
   function add(b) { sel.add(b.id); mark(b, true); }
   function drop(id) { sel.delete(id); const b = ws.getBlockById(id); if (b) mark(b, false); }
   function clear() { [...sel].forEach(drop); }
-  const usable = (b) => b instanceof Blockly.BlockSvg && !b.isDeadOrDying() && !b.isShadow() && !b.isInFlyout && b.workspace === ws;
+  // A path plan's locked steps (path.js) are never selected on their own: Shift+click on one picks its plan
+  const usable = (b) => b instanceof Blockly.BlockSvg && !b.isDeadOrDying() && !b.isShadow() && !b.isInFlyout && b.workspace === ws &&
+    !PATH_STEP_TYPES.includes(b.type);
+  const planOf = (b) => { while (b && PATH_STEP_TYPES.includes(b.type)) b = b.getSurroundParent(); return b; };
   const blocks = () => [...sel].map(id => ws.getBlockById(id)).filter(usable);
   // What an action on block b works on: the selection when b is part of it, else b alone
   const targets = (b) => (sel.has(b.id) && sel.size > 1) ? blocks() : [b];
@@ -87,7 +90,7 @@ const MultiSelect = (() => {
     for (; el && el !== svg; el = el.parentNode) {
       const id = el.getAttribute && el.getAttribute('data-id');
       let b = id && ws.getBlockById(id);
-      if (b) { while (b.isShadow() && b.getParent()) b = b.getParent(); return b; }
+      if (b) { while (b.isShadow() && b.getParent()) b = b.getParent(); return planOf(b); }
     }
     return null;
   }
@@ -156,6 +159,7 @@ const MultiSelect = (() => {
     if (e.targetType === 'workspace') { clear(); return; }
     let b = e.targetType === 'block' && ws.getBlockById(e.blockId);
     while (b && b.isShadow()) b = b.getParent();
+    b = planOf(b);
     if (!usable(b)) return;
     if (!down.shift) { clear(); return; }
     promote(down.before, b);

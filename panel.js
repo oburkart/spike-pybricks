@@ -69,7 +69,7 @@ const Panel = (() => {
     openProject(p.id);
   };
   $('spCopy').onclick = () => navigator.clipboard.writeText(code.value);
-  $('spDownload').onclick = () => download(safeName($('projectName').value) + '.py', code.value, 'text/x-python');
+  $('spDownload').onclick = () => { download(safeName($('projectName').value) + '.py', code.value, 'text/x-python'); downloadModules(code.value, window.__genModules); };
   $('spClose').onclick = () => setOpen(false);
 
   // ----- type Python, get a block -----

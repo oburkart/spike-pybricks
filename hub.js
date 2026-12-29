@@ -7,7 +7,7 @@ const PB = {
   SWREV:'00002a28-0000-1000-8000-00805f9b34fb',
   FWREV:'00002a26-0000-1000-8000-00805f9b34fb'
 };
-const CMD = {STOP:0, START:1, META:3, RAM:4};
+const CMD = {STOP:0, START:1, META:3, RAM:4, STDIN:6};
 const FLAG = {MPY6:2, MPY6_1:4, MPY6_3:32};
 const STATUS_RUNNING = 1 << 6;
 
@@ -19,7 +19,7 @@ class HubLink {
     this.device = null; this.cmd = null;
     this.connected = false; this.running = false;
     this.maxChar = 20; this.flags = 0; this.maxProg = 0;
-    this.name = ''; this.fw = ''; this.proto = '';
+    this.name = ''; this.fw = ''; this.proto = ''; this.status = 0;
     this._dec = new TextDecoder();
   }
 
@@ -69,6 +69,8 @@ class HubLink {
     if (type === 0) {
       const flags = dv.getUint32(1, true);
       const run = !!(flags & STATUS_RUNNING);
+      // bit 0 battery low, bit 1 battery too low (shutting down), bit 2 battery current too high
+      if (flags !== this.status) { this.status = flags; if (this.h.onStatus) this.h.onStatus(flags); }
       if (run !== this.running) { this.running = run; if (this.h.onRunning) this.h.onRunning(run); }
     } else if (type === 1) {
       const bytes = new Uint8Array(dv.buffer, dv.byteOffset + 1, dv.byteLength - 1);
@@ -95,11 +97,21 @@ class HubLink {
 
   async stop() { if (this.connected) await this._write([CMD.STOP]); }
 
-  async downloadAndRun(mpy, onProgress) {
+  // Text to the running program's stdin (Pybricks protocol 1.2 and newer)
+  async writeStdin(text) {
+    if (!this.connected) return;
+    const b = new TextEncoder().encode(text), n = Math.max(1, this.maxChar - 1);
+    for (let i = 0; i < b.length; i += n) await this._write([CMD.STDIN, ...b.subarray(i, i + n)]);
+  }
+
+  // modules: [{name, mpy}] sent after __main__, so the program can import them
+  async downloadAndRun(mpy, onProgress, modules) {
     if (!this.connected) throw new Error('Hub is not connected.');
     if (this.flags && !(this.flags & (FLAG.MPY6 | FLAG.MPY6_1)) && (this.flags & FLAG.MPY6_3))
       throw new Error('This firmware wants MicroPython ABI v6.3 programs, but this page only compiles ABI v6.');
-    const blob = HubLink.pack(mpy);
+    const parts = [HubLink.pack(mpy)].concat((modules || []).map(m => HubLink.pack(m.mpy, m.name)));
+    const blob = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    parts.reduce((off, p) => { blob.set(p, off); return off + p.length; }, 0);
     if (this.maxProg && blob.length > this.maxProg) throw new Error('Program is too big for this hub (' + blob.length + ' > ' + this.maxProg + ' bytes).');
 
     if (this.running) { await this.stop(); await new Promise(r => setTimeout(r, 400)); }

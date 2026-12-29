@@ -1,14 +1,17 @@
 /* Interactive tutorials (content in tutorials.js). The home page lists them by section; starting one opens
    a practice program and a coach card that checks the blocks while the student builds. */
 const Tutorial = (() => {
-  const DONE_KEY = 'tutorialsDone', OPEN_KEY = 'tutorialsOpen', HIDE_KEY = 'tutorialsHidden';
-  const SECTIONS = TutorialData.SECTIONS;
-  const ALL = SECTIONS.flatMap(s => s.tutorials.map(t => Object.assign(t, {section:s, color:s.color})));
+  const DONE_KEY = 'tutorialsDone', OPEN_KEY = 'tutorialsOpen', HIDE_KEY = 'tutorialsHidden', TRACK_KEY = 'tutorialsTrack';
+  const SECTIONS = TutorialData.SECTIONS, PY_SECTIONS = TutorialData.PY_SECTIONS, P = TutorialData.P;
+  // Two tracks: block tutorials and Python tutorials (t.py). Each track has its own progress and "next".
+  const ALL = SECTIONS.map(s => [s, false]).concat(PY_SECTIONS.map(s => [s, true]))
+    .flatMap(([s, py]) => s.tutorials.map(t => Object.assign(t, {section:s, color:s.color, py})));
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const done = () => load(DONE_KEY, []);
   const markDone = (id) => { const d = done(); if (!d.includes(id)) { d.push(id); save(DONE_KEY, d); } };
-  const nextOf = (t) => ALL[ALL.indexOf(t) + 1] || null;
+  const trackOf = (py) => ALL.filter(t => t.py === py);
+  const nextOf = (t) => { const L = trackOf(t.py); return L[L.indexOf(t) + 1] || null; };
   const LEVEL = {Beginner:'lv-b', Intermediate:'lv-i', Advanced:'lv-a'};
 
   // ---------------- home page ----------------
@@ -28,13 +31,20 @@ const Tutorial = (() => {
   }
 
   function renderCards() {
-    const box = $('learn'), d = done(), hidden = load(HIDE_KEY, false);
-    const n = ALL.filter(t => d.includes(t.id)).length, next = ALL.find(t => !d.includes(t.id));
-    box.innerHTML = '<div class="learn-head"><div class="learn-title"><b>🎓 Learn</b><span>Step-by-step tutorials that check your blocks as you go.</span></div>' +
+    const box = $('learn'), d = done(), hidden = load(HIDE_KEY, false), py = load(TRACK_KEY, 'blocks') === 'py';
+    const secs0 = py ? PY_SECTIONS : SECTIONS, list = trackOf(py), openKey = py ? OPEN_KEY + 'Py' : OPEN_KEY;
+    const n = list.filter(t => d.includes(t.id)).length, next = list.find(t => !d.includes(t.id));
+    box.innerHTML = '<div class="learn-head"><div class="learn-title"><b>🎓 Learn</b><span></span></div>' +
+      '<div class="learn-track" title="Learn with blocks, or by typing Python"><button data-t="blocks">🧱 Blocks</button><button data-t="py">🐍 Python</button></div>' +
       '<div class="learn-prog" title="Tutorials finished in this browser"><span></span><i><em></em></i></div>' +
       '<button class="pill" data-k="toggle"></button></div>';
-    box.querySelector('.learn-prog span').textContent = n + ' of ' + ALL.length + ' done';
-    box.querySelector('.learn-prog em').style.width = Math.round(n / ALL.length * 100) + '%';
+    box.querySelector('.learn-title span').textContent = py ? 'Step-by-step tutorials that check your Python as you type.' : 'Step-by-step tutorials that check your blocks as you go.';
+    box.querySelectorAll('.learn-track button').forEach(b => {
+      b.classList.toggle('on', b.dataset.t === (py ? 'py' : 'blocks'));
+      b.onclick = () => { save(TRACK_KEY, b.dataset.t); renderCards(); };
+    });
+    box.querySelector('.learn-prog span').textContent = n + ' of ' + list.length + ' done';
+    box.querySelector('.learn-prog em').style.width = Math.round(n / list.length * 100) + '%';
     const tg = box.querySelector('[data-k="toggle"]');
     tg.textContent = hidden ? 'Show tutorials' : 'Hide';
     tg.onclick = () => { save(HIDE_KEY, !hidden); renderCards(); };
@@ -45,10 +55,10 @@ const Tutorial = (() => {
       row.appendChild(card(next, d, true));
       box.appendChild(row);
     }
-    let open = load(OPEN_KEY, null);
-    if (!open) open = [(SECTIONS.find(s => s.tutorials.some(t => !d.includes(t.id))) || SECTIONS[0]).key];
+    let open = load(openKey, null);
+    if (!open) open = [(secs0.find(s => s.tutorials.some(t => !d.includes(t.id))) || secs0[0]).key];
     const secs = document.createElement('div'); secs.className = 'learn-sections';
-    SECTIONS.forEach(s => {
+    secs0.forEach(s => {
       const k = s.tutorials.filter(t => d.includes(t.id)).length;
       const det = document.createElement('details'); det.className = 'learn-sec'; det.open = open.includes(s.key);
       det.style.setProperty('--tc', s.color);
@@ -58,7 +68,7 @@ const Tutorial = (() => {
       det.querySelector('.sec-count').textContent = k === s.tutorials.length ? '✓ all done' : k + ' / ' + s.tutorials.length;
       s.tutorials.forEach(t => det.querySelector('.learn-list').appendChild(card(t, d)));
       det.addEventListener('toggle', () => {
-        const o = new Set(load(OPEN_KEY, open)); if (det.open) o.add(s.key); else o.delete(s.key); save(OPEN_KEY, [...o]);
+        const o = new Set(load(openKey, open)); if (det.open) o.add(s.key); else o.delete(s.key); save(openKey, [...o]);
       });
       secs.appendChild(det);
     });
@@ -79,7 +89,8 @@ const Tutorial = (() => {
   const q = (k) => panel.querySelector('[data-k="' + k + '"]');
 
   function start(t) {
-    const p = Projects.create('Tutorial: ' + t.title, 'blocks', {workspace:t.start || START});
+    const p = t.py ? Projects.create('Tutorial: ' + t.title + ' (Python)', 'py', {code:t.start || TutorialData.PY_START})
+      : Projects.create('Tutorial: ' + t.title, 'blocks', {workspace:t.start || START});
     openProject(p.id);
     st = {t, prog:p.id, i:0, passed:new Set(), clicked:new Set()};
     panel.querySelector('.tut-more').open = false;
@@ -115,18 +126,20 @@ const Tutorial = (() => {
   // Run the step check and show or hide the card; called on every workspace change too
   function update() {
     if (!st) return;
-    const here = typeof cur !== 'undefined' && cur && cur.id === st.prog && document.body.classList.contains('view-blocks');
+    const here = typeof cur !== 'undefined' && cur && cur.id === st.prog && document.body.classList.contains(st.t.py ? 'view-py' : 'view-blocks');
     panel.hidden = !here;
     if (!here) { highlight(null); return; }
     place();
     const s = st.t.steps[st.i];
-    let ok = !s.check;
+    let ok = !s.check, fix = false;
     if (s.check) { try { ok = !!s.check(st); } catch (e) { ok = false; } }
+    // Python steps also wait for the ⛔ problems to be fixed, so the program still runs
+    if (ok && s.check && st.t.py && P.broken()) { ok = false; fix = true; }
     if (ok && s.check) st.passed.add(st.i);
     ok = ok || st.passed.has(st.i);
     const status = panel.querySelector('.tut-status');
     status.className = 'tut-status' + (s.check ? (ok ? ' ok' : ' wait') : '');
-    status.innerHTML = !s.check ? '' : ok ? '✓ Nice work!' : (s.hint || 'Do the step above to unlock Next.');
+    status.innerHTML = !s.check ? '' : ok ? '✓ Nice work!' : fix ? 'Almost! Fix the ⛔ problem under the editor first.' : (s.hint || 'Do the step above to unlock Next.');
     q('next').disabled = !ok;
     q('skip').hidden = !s.check || ok;
     highlight(ok && s.check ? null : s.target);
@@ -176,7 +189,12 @@ const Tutorial = (() => {
     if (e.target.closest('#codeBtn')) st.clicked.add('code');
     update();
   }, true);
-  ws.addChangeListener(update);
+  // A tap on a plan's segment step (path.js) counts as a click too
+  ws.addChangeListener((e) => {
+    if (st && e.type === Blockly.Events.CLICK) { const b = ws.getBlockById(e.blockId); if (b && b.type === 'path_seg') st.clicked.add('seg'); }
+    update();
+  });
+  $('pyText').addEventListener('input', update);
   // Hide the card on the home page or in other programs, bring it back when the tutorial program is open again
   new MutationObserver(update).observe(document.body, {attributes:true, attributeFilter:['class']});
 
