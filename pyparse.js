@@ -684,8 +684,9 @@ const PyBlocks = (() => {
     plans = [];
     for (let i = 0; i < L.length; i++) {
       const t = L[i].trim();
-      if (t === MATH_BEGIN) {                     // math formula helpers: generated, skip them
-        let j = i; while (j < L.length && L[j].trim() !== MATH_END) j++;
+      if (t === MATH_BEGIN || t === PA_BEGIN) {   // math formula helpers, path action runtime: generated, skip them
+        const end = t === MATH_BEGIN ? MATH_END : PA_END;
+        let j = i; while (j < L.length && L[j].trim() !== end) j++;
         blank(i, j); i = j;
       } else if (t === PLAN_BEGIN) {
         let j = i; while (j < L.length && L[j].trim() !== PLAN_END) j++;

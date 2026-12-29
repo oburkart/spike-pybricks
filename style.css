@@ -25,6 +25,7 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",Arial,sans-serif;backgroun
 .blocklyScrollbarHandle{fill:#d9d9d9!important}
 .blocklyScrollbarBackground{fill:transparent!important}
 .msSelected>.blocklyPath{stroke:#fc3;stroke-width:3px}
+.runLit>.blocklyPath{stroke:#fc3;stroke-width:3px}
 .msBox{position:absolute;z-index:5;border:1px solid #4c97ff;background:rgba(76,151,255,.12);pointer-events:none}
 #connectBtn{position:absolute;z-index:3;left:calc(var(--fly) + 26px);top:8px;background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;font-size:9px;color:#444}
 #connectBtn .phone{width:36px;height:36px;border-radius:50%;background:#ffc800;display:block;margin-bottom:3px;position:relative}
@@ -48,10 +49,60 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",Arial,sans-serif;backgroun
 #connectBtn.on .phone{background:#3fbf5f}
 #console{position:absolute;z-index:4;right:34px;bottom:70px;width:min(460px,60%);height:200px;background:#1e1e1e;color:#ddd;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 2px 12px #0005}
 #console[hidden]{display:none}
+#console.big{top:70px;height:auto;width:min(960px,calc(100% - 68px))}
+.con-tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:3px 8px;font-size:11px;color:#aaa;border-bottom:1px solid #333}
+.con-tools select{background:#2a2a2a;color:#ddd;border:1px solid #444;border-radius:3px;font-size:11px}
+.con-tools label{display:flex;align-items:center;gap:3px}
+.con-chip{cursor:pointer;border:1px solid #444;border-radius:9px;padding:0 6px;margin-right:3px;user-select:none;white-space:nowrap}
+.con-chip.off{opacity:.35;text-decoration:line-through}
+#conOut .lg{border-left:3px solid #999;padding:1px 6px}
+#conOut .lg-t{color:#888;margin-right:8px}
+#conOut .lg-c{display:inline-block;min-width:62px;margin-right:6px;font-size:10px;text-transform:uppercase}
+#conOut .lv-w{background:#43360c;color:#ffd666}
+#conOut .lv-e{background:#481818;color:#ff8b8b}
+#conOut .lv-s{color:#9aa4ad}
+#conOut .lv-b{color:#7bb8ff}
+
+/* "?" on blocks where something went wrong while running (runview.js) */
+.run-issue{stroke-width:2.5;cursor:pointer;paint-order:stroke}
+.run-issue.lv1{fill:#F5C400;stroke:#8a6d00}
+.run-issue.lv2{fill:#F07C00;stroke:#8a4200}
+.run-issue.lv3{fill:#E5453B;stroke:#7a1610}
+.run-issue.err{fill:#8E3FBF;stroke:#45165f}
+.run-issue-q{fill:#fff;font:bold 12px sans-serif;pointer-events:none;stroke:#0005;stroke-width:.6}
+.run-pop{position:fixed;z-index:7;width:320px;background:#fff;color:#222;border-radius:8px;border-left:5px solid #F5C400;
+  box-shadow:0 3px 14px #0004;font-size:12px;padding:6px 10px 8px}
+.run-pop.lv2{border-left-color:#F07C00}.run-pop.lv3{border-left-color:#E5453B}.run-pop.err{border-left-color:#8E3FBF}
+.run-pop-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.run-pop.lv1 .run-pop-head b{color:#8a6d00}.run-pop.lv2 .run-pop-head b{color:#b35a00}
+.run-pop.lv3 .run-pop-head b{color:#c0322a}.run-pop.err .run-pop-head b{color:#6d2a96}
+.run-pop-item+.run-pop-item{border-top:1px solid #eee;margin-top:6px;padding-top:6px}
+.run-pop-sub{color:#777;margin-top:2px}
+
+/* live hub diagnostics popout */
+#diag{position:absolute;z-index:6;right:34px;top:70px;width:400px;max-height:calc(100vh - 160px);display:flex;flex-direction:column;
+  background:#fff;color:#222;border-radius:10px;box-shadow:0 4px 18px #0004;font-size:12px}
+#diag[hidden]{display:none}
+.dg-head{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #eee;cursor:move;user-select:none}
+.dg-head .grow{flex:1}
+.dg-msg{padding:4px 10px;color:#777}.dg-msg:empty{display:none}
+.dg-flags{padding:4px 10px;background:#fff3cd;color:#8a6200}.dg-flags:empty{display:none}
+#diagBody{overflow:auto;padding:8px;display:flex;flex-direction:column;gap:8px}
+#diagBody.stale{opacity:.5}
+#diagPorts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dg-card{border:1px solid #e4e4e4;border-radius:8px;padding:6px 8px}
+.dg-card.dg-alarm{border-color:#E5453B;background:#fff1f0}
+.dg-card.dg-empty{color:#aaa}
+.dg-port{font-weight:700;font-size:13px}.dg-name{color:#666;margin-bottom:4px}
+.dg-row{display:flex;justify-content:space-between;gap:8px;padding:1px 0}.dg-row b{font-weight:600;text-align:right}
+.dg-row.dg-bad b{color:#d0362b}
+.dg-acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.dg-acts button{font-size:11px;padding:2px 6px;border:1px solid #ccc;border-radius:4px;background:#f7f7f7;cursor:pointer}
+.dg-acts button:hover{background:#eee}
 .con-head{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:11px;color:#aaa;border-bottom:1px solid #333}
 .con-head .grow{flex:1}.con-head .icon-btn{font-size:12px;color:#aaa;padding:0 4px}
 #conOut{margin:0;padding:8px;overflow:auto;flex:1;font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
-#conOut .err{color:#ff7b7b}#conOut .sys{color:#7bb8ff}
+
 
 .round:disabled{background:#e4e4e4;color:#b5b5b5;box-shadow:none;cursor:not-allowed}
 #playBtn:not(:disabled){background:#FFC800;color:#fff}
@@ -269,6 +320,9 @@ body.view-home #home{display:block}
 .lv{border-radius:8px;padding:1px 7px;font-weight:600}
 .lv-b{background:#e7f8ec;color:#17702f}.lv-i{background:#fff1dc;color:#9a5800}.lv-a{background:#efe9ff;color:#5b3fc4}
 .learn-done{position:absolute;top:8px;right:10px;width:20px;height:20px;border-radius:50%;background:#2DB84B;color:#fff;font-size:12px;line-height:20px;text-align:center}
+.learn-track{display:flex;gap:2px;padding:3px;background:#eef1f6;border-radius:10px}
+.learn-track button{border:0;background:none;border-radius:8px;padding:4px 12px;font:600 12px "Segoe UI",Arial,sans-serif;color:#7a8494;cursor:pointer}
+.learn-track button.on{background:#fff;color:#2b3340;box-shadow:0 1px 3px rgba(0,40,100,.12)}
 .tut-small{margin-top:6px;font-size:12px;color:#7a8494}
 .tut-nexttut{display:block;width:100%;margin-top:10px;border:0;border-radius:10px;padding:8px 10px;background:#ffc800;color:#222;font:600 12px "Segoe UI",Arial,sans-serif;cursor:pointer}
 .tut-nexttut:hover{background:#ffd633}
@@ -291,6 +345,8 @@ body.view-home #home{display:block}
 .tut-more summary{cursor:pointer;color:#0b6fa8}
 .tut-more div{margin-top:6px;line-height:1.45}
 .tut-more code{background:#f3f5f9;padding:1px 4px;border-radius:4px;font-size:11px}
+.tut-text code{background:#f3f5f9;padding:1px 4px;border-radius:4px;font-size:12px}
+.tut-text pre{margin:6px 0 0;padding:6px 8px;background:#f3f5f9;border-radius:6px;font-size:12px;line-height:1.4;overflow-x:auto;white-space:pre;user-select:text}
 .tut-foot{display:flex;align-items:center;gap:6px;margin-top:12px}
 .tut-dots{flex:1;display:flex;gap:4px}
 .tut-dots i{width:7px;height:7px;border-radius:50%;background:#dde2ea}
@@ -328,6 +384,31 @@ body.view-py #pyWrap{display:block}
 .ce-squig.err{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='4'><path d='M0 3 L1.5 1 L3 3 L4.5 1 L6 3' stroke='%23e5484d' fill='none' stroke-width='1.2'/></svg>")}
 .ce-squig.warn{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='6' height='4'><path d='M0 3 L1.5 1 L3 3 L4.5 1 L6 3' stroke='%23d99a00' fill='none' stroke-width='1.2'/></svg>")}
 .ce-measure{position:absolute;visibility:hidden;white-space:pre;font:inherit;left:0;top:0}
+/* Python editor help (pyassist.js): suggestion list with a description of the selected one, and the argument tip */
+.ce-ac{position:fixed;z-index:9500;width:420px;max-width:calc(100vw - 16px);background:#fff;border:1px solid #d5dbe5;border-radius:8px;
+  box-shadow:0 6px 18px rgba(0,30,80,.18);font:13px/1.5 "Cascadia Code",Consolas,Menlo,monospace;overflow:hidden}
+.ce-ac[hidden],.ce-sig[hidden],.ce-ac-doc[hidden],.ce-note[hidden]{display:none}
+.ce-ac-list{max-height:200px;overflow:auto;padding:3px}
+.ce-ac-row{display:flex;align-items:center;gap:7px;padding:1px 6px;border-radius:5px;white-space:nowrap;color:#2b3340;cursor:pointer}
+.ce-ac-row.on{background:#e3f1ff}
+.ce-ac-row.old{opacity:.55}
+.ce-ac-k{flex:none;width:16px;height:16px;border-radius:4px;color:#fff;font:bold 10px/16px "Segoe UI",Arial,sans-serif;text-align:center;font-style:normal}
+.ce-ac-n{flex:none}
+.ce-ac-n b{color:#0b6fa8}
+.ce-ac-s{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:#9aa3b1;font-size:12px}
+.ce-ac-imp{flex:none;font:11px "Segoe UI",Arial,sans-serif;color:#2b8a3e;background:#e7f8ec;border-radius:6px;padding:0 5px}
+.ce-ac-doc{border-top:1px solid #eef1f6;background:#f9fafc;padding:6px 10px;font:12px/1.45 "Segoe UI",Arial,sans-serif;color:#4a5260;white-space:normal}
+.ce-ac-doc code,.ce-ac-sig{font:12px/1.45 "Cascadia Code",Consolas,Menlo,monospace;color:#2b3340}
+.ce-ac-sig{margin-bottom:3px;word-break:break-word}
+.ce-ac-from{margin-top:3px;color:#7a8494}
+.ce-ac-fw{margin-top:3px;color:#7a8494}
+.ce-ac-fw.warn{color:#b35c00;font-weight:600}
+.ce-sig{position:fixed;z-index:9400;max-width:min(560px,calc(100vw - 16px));background:#2b3340;color:#e8ecf2;border-radius:7px;padding:5px 10px;
+  box-shadow:0 4px 14px rgba(0,30,80,.25);font:12px/1.45 "Cascadia Code",Consolas,Menlo,monospace;pointer-events:none}
+.ce-sig b{color:#ffd166}
+.ce-sig-r{color:#9aa3b1}
+.ce-sig-d{font:12px/1.4 "Segoe UI",Arial,sans-serif;color:#c4cbd6;margin-top:2px}
+.ce-note{color:#2b8a3e;font-weight:600}
 .ce-probs{max-height:110px;overflow:auto;border-top:1px solid #e6e6e6;background:#fffdfa;font:12px "Segoe UI",Arial,sans-serif}
 .ce-probs[hidden]{display:none}
 .ce-probs div{padding:4px 12px;cursor:pointer;border-bottom:1px solid #f3efe6}.ce-probs div:hover{background:#fff3e8}
@@ -366,6 +447,29 @@ body.view-py #blocklyDiv{visibility:hidden}
 #newBtn{margin-left:8px}
 .pill.on{border-color:#3a9b5c;color:#2c7d48;background:#f0faf3}
 .pill:disabled{opacity:.5;cursor:not-allowed}
+/* Path action canvas (pathactions.js): a block canvas over the path plotter; dialogs and menus go above it */
+.pa-ov{position:fixed;inset:0;z-index:10005;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.pa-card{width:min(1100px,88vw);height:78vh;background:#fff;border-radius:10px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 10px 40px #0008}
+.pa-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:#E6732E;color:#fff;font:14px system-ui,sans-serif}
+.pa-head select,.pa-head input{border:0;border-radius:5px;padding:4px 6px;font:13px system-ui,sans-serif}
+.pa-head input{width:60px}
+.pa-head button{border:0;border-radius:5px;padding:5px 12px;background:#fff;color:#a4471a;cursor:pointer;font:13px system-ui,sans-serif}
+.pa-grow{flex:1}
+.pa-hint{padding:6px 12px;font:12px system-ui,sans-serif;color:#555;background:#fff6ef;border-bottom:1px solid #f1dccd}
+.pa-ws{flex:1;position:relative;min-height:0}
+body.pa-open #dlg,body.pa-open .fx-ov{z-index:10010}
+body.pa-open .blocklyDropDownDiv{z-index:10020}
+/* Robot setup dialog (robot.js): one row per port, type and name */
+.rp-auto{display:flex;align-items:center;gap:12px;margin:4px 0 10px}
+.rp-auto button{padding:8px 14px;border:1px solid #0090F5;background:#f4faff;color:#0b6fa8;border-radius:8px;cursor:pointer;font-weight:600}
+.rp-msg{color:#666;font-size:12px}
+.rp-row{display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid #f0f0f0}
+.rp-port{width:26px;height:26px;border-radius:6px;background:#333;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.rp-row select,.rp-row input{border:1px solid #d5d5d5;border-radius:6px;padding:5px 8px;font:13px "Segoe UI",Arial,sans-serif;background:#fff;outline:0}
+.rp-row select{width:230px}
+.rp-row input{flex:1;min-width:0}
+.rp-row select:focus,.rp-row input:focus{border-color:#0090F5}
+.rp-found{width:150px;color:#888;font-size:12px;flex:none}
 .choice-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .choice-list button{padding:12px;border:1px solid #d5d5d5;background:#fff;border-radius:8px;cursor:pointer;font-size:14px;text-align:left}
 .choice-list button:hover{border-color:#0090F5;background:#f4faff}

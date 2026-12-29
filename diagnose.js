@@ -194,7 +194,7 @@ const Diagnose = (() => {
     [/IndexError/, 'A list item that doesn\'t exist', 'The list is shorter than the position asked for. Positions in blocks start at 1.'],
     [/KeyError/, 'A key that doesn\'t exist', 'Check the spelling of the name in [ ].'],
     [/MemoryError/, 'The hub ran out of memory', 'The program is too big. Use fewer or shorter paths, or split it into smaller programs.'],
-    [/ImportError|no module named/i, 'A module is not on the hub', 'Pybricks only has its own modules (pybricks, umath, urandom, ...).'],
+    [/ImportError|no module named/i, 'A module is not on the hub', 'Pybricks only has its own modules (pybricks, umath, urandom, ...), plus fll_paths, which this app sends along. Check the spelling of the import.'],
     [/StallError/, 'The robot got stuck', 'Stall detection stopped the path. Check for obstacles or lower the speed.'],
     [/RecursionError|maximum recursion depth/, 'A function calls itself too often', 'Check that a My Block doesn\'t call itself without an end.'],
     [/RuntimeError/, 'The program stopped with an error', 'Read the last line above for the reason.']
