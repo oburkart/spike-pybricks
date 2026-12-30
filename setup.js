@@ -58,7 +58,7 @@ const Setup = (() => {
   }
   async function steps() {
     let r = await page('Welcome',
-      '<p>This app programs LEGO SPIKE Prime hubs with blocks or Python, and runs the programs over Bluetooth.</p>' +
+      '<p><b>BOOSTR Studio</b> programs LEGO SPIKE Prime hubs with blocks or Python, and runs the programs over Bluetooth.</p>' +
       '<p>You need Chrome or Edge, and a computer with Bluetooth.</p>', [['next', 'Next'], ['skip', 'Skip setup']]);
     if (!r || r.v === 'skip') return;
 

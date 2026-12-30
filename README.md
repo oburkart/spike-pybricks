@@ -1,6 +1,8 @@
 **DISCLAIMER: THIS PROJECT WAS GENERATED ALMOST COMPLETELY WITH AI, INCLUDING THE LICENSE AND README**
 
-# Blocks to Pybricks (SPIKE Prime): coach's guide
+# BOOSTR Studio (SPIKE Prime): coach's guide
+
+**B**uild · **O**rganize · **O**ptimize · **S**imulate · **T**est · **R**un. The Rockets' toolset 🚀
 
 A block editor in the browser, in the style of the LEGO SPIKE app, for SPIKE Prime robots running
 **Pybricks** or the **LEGO firmware** (the one the SPIKE App 3 uses). Students build with blocks (or write

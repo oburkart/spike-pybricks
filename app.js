@@ -536,7 +536,7 @@ function backupUI(all) {
 }
 $('backupBtn').onclick = $('backupNow').onclick = backupAll;
 $('backupLater').onclick = () => { AppSettings.set('backup.snooze', Date.now() + 3 * 86400000); renderHome(); };
-$('appVersion').textContent = 'Version ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : 'dev');
+$('appVersion').textContent = 'BOOSTR Studio · Made for FLL team 39846, the ROCKETS 🚀 · Version ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : 'dev');
 // What's new: shown until dismissed (home.newsSeen holds the id of the last note closed)
 const NEWS = 'lego';
 $('newsNote').hidden = !Firmware.on || AppSettings.get('home.newsSeen', '') === NEWS;
