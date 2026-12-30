@@ -75,7 +75,7 @@ const Setup = (() => {
     if (!r) return;
 
     if (kind === 'lego' && hubLink.connected && hubLink.kind === 'lego') {
-      r = await page('Name the hub', '<p>Give the hub a name your team will recognise in the Connect list (it shows after the hub restarts).</p>' +
+      r = await page('Name the hub', '<p>Give the hub a name your team will recognize in the Connect list (it shows after the hub restarts).</p>' +
         '<input class="dlg-input" type="text" data-f="name" maxlength="30" value="' + esc(hubLink.name) + '">', [['name', 'Rename'], ['next', 'Skip']]);
       if (!r) return;
       if (r.v === 'name' && r.form.name.trim() && r.form.name.trim() !== hubLink.name) {

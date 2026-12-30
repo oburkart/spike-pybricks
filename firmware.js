@@ -31,7 +31,7 @@ const Firmware = (() => {
   const NOTES = [
     ['Driving straight and turning', 'The app holds the heading with the gyro itself. Turns may land a degree or two differently.'],
     ['Run until stalled / is stalled?', 'Worked out from the motor speed, so a stall takes a moment longer to notice.'],
-    ['Hub light colours', 'LEGO has 11 colours: cyan and violet show as the nearest one. Blink and animate are copied by the app.'],
+    ['Hub light colors', 'LEGO has 11 colors: cyan and violet show as the nearest one. Blink and animate are copied by the app.'],
     ['Play notes', 'Played as beeps: same tune, slightly different sound.'],
     ['Program size', 'The hub compiles the program itself, so very large programs can run out of memory.'],
     ['Program slots', 'The hub keeps 20 programs. ▶ puts the program in the slot shown in the slot picker, which follows the hub\'s left and right buttons.']

@@ -24,7 +24,7 @@ const RunView = (() => {
       this.paint();
     }
     setItems(items) { this.items = items; this.paint(); }
-    // Colour by stage: might (yellow), likely (orange), very likely (red); an error is purple
+    // Color by stage: might (yellow), likely (orange), very likely (red); an error is purple
     paint() { if (this.dot) this.dot.setAttribute('class', 'run-issue ' + stage(this.items)); }
     onClick() { show(this.items, this.svgRoot); }
   }

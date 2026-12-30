@@ -1,4 +1,4 @@
-/* Hub console: colour-coded rows with timestamps, filters and sorting, plus the saved log of the last run.
+/* Hub console: color-coded rows with timestamps, filters and sorting, plus the saved log of the last run.
    Rows come from the app (sys / err messages), from what the program prints, and from the block log: with block
    logging on, the program prints "@@L n t ms level skipped info" after every block (generator.js), and the
    block's text, category and depth come from the map made together with the program. */

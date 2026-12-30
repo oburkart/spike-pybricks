@@ -252,7 +252,7 @@ const Dialogs = (() => {
 
   // ---------- customize the toolbox: hide categories or single blocks ----------
   // hidden: {cats:Set of category keys, blocks:Set of block keys}; keyOf(item) and label(item) come from app.js
-  // locked: the same shape, for what the hub's firmware can't run: shown greyed out and can't be ticked
+  // locked: the same shape, for what the hub's firmware can't run: shown grayed out and can't be checked
   function toolboxDialog(cats, hidden, keyOf, label, locked) {
     locked = locked || {cats:new Set(), blocks:new Set()};
     const NA = ' <i class="tb-na">not available on LEGO firmware</i>';
@@ -270,7 +270,7 @@ const Dialogs = (() => {
           '</div>';
       }).join('');
       const c = open('<div class="dlg-title">Customize the toolbox</div><button class="dlg-x" data-act="x">✕</button>' +
-        '<div class="dlg-body"><div class="dlg-msg">Untick what you don\'t use. Blocks already in your programs keep working. ' +
+        '<div class="dlg-body"><div class="dlg-msg">Uncheck what you don\'t use. Blocks already in your programs keep working. ' +
         'You can also right-click a block in the toolbox to hide it.</div><div class="pick-list tb-list">' + rows + '</div></div>' +
         '<div class="dlg-foot"><button data-act="cancel">CANCEL</button><span class="vsep"></span><button data-act="all">SHOW ALL</button>' +
         '<span class="vsep"></span><button data-act="save">SAVE</button></div>');

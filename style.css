@@ -379,7 +379,7 @@ body.no-grid .blocklyMainBackground{fill:transparent!important}
 #pyWrap{display:none;position:absolute;inset:0;z-index:2;background:#fcfcfc;padding-top:64px}
 body.view-py #pyWrap{display:block}
 
-/* Python editor (codeedit.js): canvas colours, block-category syntax colours */
+/* Python editor (codeedit.js): canvas colors, block-category syntax colors */
 .ce{--pt:12px;display:flex;flex-direction:column;background:#fcfcfc;color:#2b2b2b;font:14px/1.5 "Cascadia Code",Consolas,Menlo,monospace;min-height:0;border-top:1px solid #eee}
 .ce-body{flex:1;display:flex;min-height:0}
 .ce-gutter{flex:none;width:50px;background:#f4f4f4;border-right:1px solid #e6e6e6;overflow:hidden;color:#a5a5a5;text-align:right;user-select:none}

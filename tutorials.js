@@ -128,7 +128,7 @@ const TutorialData = (() => {
        target:'#conState',
        lego:'You also see the slot picker <b>slot ◀ N ▶</b> (▶ puts the program in that slot) and the battery 🔋 %.'},
       {title:'Rename the hub', firmware:'lego',
-       text:'Click <b>hub programs</b>, then <b>Rename hub…</b> at the bottom. Pick a name your team will recognise.',
+       text:'Click <b>hub programs</b>, then <b>Rename hub…</b> at the bottom. Pick a name your team will recognize.',
        target:'#hubProgs', more:'The new name shows in the Connect list after the hub restarts.'},
       {title:'Rename the hub', firmware:'pybricks',
        text:'Pybricks hubs get their name when Pybricks is installed at ' + PYBRICKS_LINK + '. Install it again to change the name.'},
@@ -221,7 +221,7 @@ const TutorialData = (() => {
        more:'On a Pybricks hub the app first starts a small live-view program, which stops a program that is running.',
        lego:'No program needed: the hub sends its sensor values by itself, so the live view starts straight away.'},
       {title:'Read the ports',
-       text:'Turn a motor by hand and watch its angle. Wave at the distance sensor, press the force sensor, hold a colour under the colour sensor.'},
+       text:'Turn a motor by hand and watch its angle. Wave at the distance sensor, press the force sensor, hold a color under the color sensor.'},
       {title:'Check the names',
        text:'The names next to the ports come from <b>Robot setup</b>. Something on the wrong port? Open Robot setup and fix it.',
        target:'#robotBtn'},
@@ -296,11 +296,11 @@ const TutorialData = (() => {
        check:() => H.has('motor_run_for', b => H.f(b, 'UNIT') === 'degrees' && H.num(b, 'ROT') === 90),
        hint:'You need both: the unit set to <b>degrees</b> and the number <b>90</b>.',
        more:'Degrees are the most exact unit for arms and attachments. A full turn is 360°, half a turn is 180°.'},
-      {title:'Radians: the maths unit',
+      {title:'Radians: the math unit',
        text:'Change the unit to <b>radians</b> and type <b>3.14</b>. That is half a turn (π radians)!',
        check:() => H.has('motor_run_for', b => H.f(b, 'UNIT') === 'radians' && Math.abs(H.num(b, 'ROT') - 3.14) < 0.02),
        hint:'Unit <b>radians</b>, number <b>3.14</b>.',
-       more:'Radians are what maths and Python\'s <code>sin</code> and <code>cos</code> use. One radian is about 57.3°. The block multiplies by 57.29578 to get degrees.'},
+       more:'Radians are what math and Python\'s <code>sin</code> and <code>cos</code> use. One radian is about 57.3°. The block multiplies by 57.29578 to get degrees.'},
       {title:'cm and inches: how far a wheel rolls',
        text:'Choose <b>cm</b> and type <b>10</b>. If this motor had a wheel on it, the wheel would roll 10 cm.',
        check:() => H.has('motor_run_for', b => H.f(b, 'UNIT') === 'cm' && H.num(b, 'ROT') === 10),
@@ -408,7 +408,7 @@ const TutorialData = (() => {
        text:'Add <b>set hub light to red</b> and choose a color.',
        check:() => H.has('light_hub') || H.has('light_blink'), hint:'Add <b>set hub light to</b>.',
        more:'<b>blink</b> and <b>animate</b> make the light flash. A light that changes at each mission step makes testing easier.',
-       lego:'The hub has 11 light colours, so cyan and violet show as the nearest one. <b>blink</b> and <b>animate</b> work the same: the app flashes the light for you.'},
+       lego:'The hub has 11 light colors, so cyan and violet show as the nearest one. <b>blink</b> and <b>animate</b> work the same: the app flashes the light for you.'},
       tryIt('Run it and watch the hub.'),
       done('Your robot can talk with lights!')
     ]},
@@ -788,9 +788,9 @@ const TutorialData = (() => {
      summary:'Add, multiply, pick random numbers and compare.',
      steps:[
       {title:'The robot calculator',
-       text:'Green <b>Operators</b> blocks do maths and answer questions like "is this bigger?"'},
+       text:'Green <b>Operators</b> blocks do math and answer questions like "is this bigger?"'},
       cat('operators', 'Operators', 'Click <b>Operators</b> on the left.'),
-      {title:'Do some maths',
+      {title:'Do some math',
        text:'Snap <b>print</b> (Pybricks) under <b>when program starts</b>. Put the <b>1 + 1</b> block in it and change it to <b>6 × 7</b>.',
        check:() => H.prints('math_arithmetic', b => H.f(b, 'OP') === 'MULTIPLY'), hint:'Click <b>+</b> to change it to <b>×</b>.'},
       {title:'Random numbers',
@@ -801,7 +801,7 @@ const TutorialData = (() => {
        text:'Put <b>if</b> (Control) under your blocks with <b>0 = 0</b> in it. Change <b>=</b> to <b>&lt;</b> and put a sensor block on the left.',
        check:() => H.has('controls_if', b => H.holds(b, 'logic_compare')), hint:'Put a compare block in an <b>if</b>.',
        more:'Comparisons answer true or false. <code>=</code> is <code>==</code> in Python, because a single <code>=</code> means "store in a variable".'},
-      done('Maths and questions: done! Next: <b>and, or, not</b>.')
+      done('Math and questions: done! Next: <b>and, or, not</b>.')
     ]},
     {id:'ops-medium', title:'Operators: and, or, not', icon:'🔀', minutes:7, level:'Intermediate',
      summary:'Combine questions, round numbers and join text.',
@@ -826,9 +826,9 @@ const TutorialData = (() => {
       done('You can build clever questions. Next: the <b>formula block</b>.')
     ]},
     {id:'formula', title:'The formula block', icon:'ƒ', minutes:7, level:'Advanced',
-     summary:'Type a maths formula instead of nesting blocks.',
+     summary:'Type a math formula instead of nesting blocks.',
      steps:[
-      {title:'Type your maths',
+      {title:'Type your math',
        text:'The <b>ƒ</b> block lets you type a formula like <b>(light − 50) × 0.8</b> instead of stacking many green blocks.'},
       {title:'Get the ƒ block',
        text:'Snap <b>print</b> under <b>when program starts</b>, and put the <b>ƒ</b> block (end of Operators) in it.',
@@ -841,7 +841,7 @@ const TutorialData = (() => {
        text:'Change the formula to <b>light - 50</b>. A slot named <b>light</b> appears: drop <b>A reflected light</b> into it.',
        check:() => H.has('math_expr', b => (b.slots_ || []).some(n => !!b.getInputTargetBlock('S_' + n))), hint:'Put a block into the new slot.',
        more:'Names that are variables are used directly; other names become slots. Angles in trig functions are radians, so use <code>radians(90)</code>.'},
-      done('Formulas unlocked. Great for line followers and path maths.')
+      done('Formulas unlocked. Great for line followers and path math.')
     ]}
   ]},
   {key:'variables', name:'Variables & My Blocks', icon:'📦', color:COL.variables, tutorials:[
@@ -937,7 +937,7 @@ const TutorialData = (() => {
       tryIt('Run it and read the Hub console.',
         'When a program crashes, the console explains the error in plain words and shows the line. In blocks programs, open <b>&lt;/&gt;</b> to find that line.'),
       {title:'Take blocks out without deleting',
-       text:'Right-click a block and choose <b>Disable Block</b>. It turns grey and is skipped. Enable it again the same way.',
+       text:'Right-click a block and choose <b>Disable Block</b>. It turns gray and is skipped. Enable it again the same way.',
        more:'Disabling half the program and testing the rest quickly narrows down where the bug is.'},
       done('You\'re a bug hunter now! 🐞')
     ]},
@@ -1052,15 +1052,15 @@ const TutorialData = (() => {
        text:'Add a second <code>run_angle</code> line that turns the motor back to where it started.',
        check:() => P.count(/\.run_angle\(/) >= 2 && P.has(/\.run_angle\([^,]+,\s*-/),
        hint:'A minus sign turns the other way: <code>-360</code>.',
-       more:'A negative speed also turns the other way. Both negative (<code>run_angle(-500, -360)</code>) turns forward again, like minus times minus in maths.'},
+       more:'A negative speed also turns the other way. Both negative (<code>run_angle(-500, -360)</code>) turns forward again, like minus times minus in math.'},
       done('You wrote and ran Python! Next up: <b>Motor units</b>.')
     ]},
     {id:'py-motor-units', title:'Motor units', icon:'📏', minutes:7, level:'Beginner', start:PY_MOTOR,
-     summary:'Degrees and milliseconds, and the maths for rotations, radians, cm and seconds.',
+     summary:'Degrees and milliseconds, and the math for rotations, radians, cm and seconds.',
      steps:[
       {title:'Python speaks degrees',
-       text:'Pybricks motors count in <b>degrees</b> and time in <b>milliseconds</b>. For other units you do a little maths, right inside the brackets.',
-       more:'<b>1 rotation = 360 degrees = 2π radians</b>, and <b>1 second = 1000 ms</b>. The blocks do exactly this maths for you; in Python you write it yourself.'},
+       text:'Pybricks motors count in <b>degrees</b> and time in <b>milliseconds</b>. For other units you do a little math, right inside the brackets.',
+       more:'<b>1 rotation = 360 degrees = 2π radians</b>, and <b>1 second = 1000 ms</b>. The blocks do exactly this math for you; in Python you write it yourself.'},
       {title:'Degrees: a quarter turn',
        text:'Make the motor turn 90 degrees:' + pre('motor_A.run_angle(500, 90)'),
        check:() => P.has(/\.run_angle\([^,]+,\s*90\s*\)/), hint:'The second number is <b>90</b>.',
@@ -1069,11 +1069,11 @@ const TutorialData = (() => {
        text:'Two whole turns:' + pre('motor_A.run_angle(500, 2 * 360)'),
        check:() => P.has(/\.run_angle\([^,]+,\s*\(?\s*[\d.]+\s*\)?\s*\*\s*360\s*\)/), hint:'Write <code>2 * 360</code> as the second number.',
        more:'<code>*</code> means times. Python works out <code>2 * 360</code> (720) before the motor starts.'},
-      {title:'Radians: the maths unit',
+      {title:'Radians: the math unit',
        text:'Add this import at the top, under the other imports, then turn half a turn (π radians):' + pre('from umath import pi, degrees', '', 'motor_A.run_angle(500, degrees(pi))'),
        check:() => P.has(/^from\s+umath\s+import\b.*\bpi\b/m) && P.has(/\.run_angle\([^,]+,.*\bpi\b/),
        hint:'You need the <code>from umath import …</code> line and <code>pi</code> in the run_angle line.',
-       more:'<code>umath</code> is the hub\'s maths library (on a computer it\'s called <code>math</code>). <code>degrees()</code> turns radians into degrees. One radian is about 57.3°.'},
+       more:'<code>umath</code> is the hub\'s math library (on a computer it\'s called <code>math</code>). <code>degrees()</code> turns radians into degrees. One radian is about 57.3°.'},
       {title:'cm: how far a wheel rolls',
        text:'Store the wheel size once, then work out the angle for 10 cm:' + pre('CM_PER_ROT = 17.5', 'motor_A.run_angle(500, 10 / CM_PER_ROT * 360)'),
        check:() => P.has(/\.run_angle\([^,]+,.*\/\s*\w+\s*\*\s*360/), hint:'Distance ÷ cm per rotation × 360.',
@@ -1177,7 +1177,7 @@ const TutorialData = (() => {
        text:'Turn the button light red:' + pre('hub.light.on(Color.RED)'),
        check:() => P.has(/hub\.light\.(on|blink|animate)\(/), hint:'Add <code>hub.light.on(Color.RED)</code>.',
        more:'<code>hub.light.blink(Color.GREEN, [500, 500])</code> flashes it: 500 ms on, 500 ms off.',
-       lego:'The hub has 11 light colours, so <code>Color.CYAN</code> and <code>Color.VIOLET</code> show as the nearest one. <code>blink</code> and <code>animate</code> work the same: the app flashes the light for you.'},
+       lego:'The hub has 11 light colors, so <code>Color.CYAN</code> and <code>Color.VIOLET</code> show as the nearest one. <code>blink</code> and <code>animate</code> work the same: the app flashes the light for you.'},
       tryIt('Run it and watch the hub.'),
       done('Your robot can talk with lights!')
     ]},
@@ -1545,8 +1545,8 @@ const TutorialData = (() => {
      summary:'Add, multiply, pick random numbers and compare.',
      steps:[
       {title:'The robot calculator',
-       text:'Python does maths with <code>+ - * /</code> and compares with <code>&lt; &gt; ==</code>.'},
-      {title:'Do some maths',
+       text:'Python does math with <code>+ - * /</code> and compares with <code>&lt; &gt; ==</code>.'},
+      {title:'Do some math',
        text:pre('print(6 * 7)'),
        check:() => P.has(/print\(.*\d\s*\*\s*\d/), hint:'Use <code>*</code> for times.',
        more:'<code>/</code> always gives a decimal (7 / 2 is 3.5), <code>//</code> a whole number (3), <code>**</code> is a power (2 ** 3 is 8).'},
@@ -1562,7 +1562,7 @@ const TutorialData = (() => {
        text:pre('if hub.imu.heading() > 90:', '    print("Turned too far!")'),
        check:() => P.has(/^\s*(if|elif|while)\b.*(<|>|==|!=)/m), hint:'Use a comparison in an <code>if</code>.',
        more:'<code>==</code> compares; a single <code>=</code> stores a value. <code>!=</code> is "not equal", <code>&lt;=</code> and <code>&gt;=</code> include the number itself.'},
-      done('Maths and questions: done! Next: <b>and, or, not</b>.')
+      done('Math and questions: done! Next: <b>and, or, not</b>.')
     ]},
     {id:'py-ops-medium', title:'Operators: and, or, not', icon:'🔀', minutes:7, level:'Intermediate', start:PY_START,
      summary:'Combine questions, round numbers and join text.',
@@ -1589,9 +1589,9 @@ const TutorialData = (() => {
        text:pre('print("Heading: " + str(hub.imu.heading()))'),
        check:() => P.has(/print\(\s*f?""\s*(\+|,)|print\(\s*f""/), hint:'Text in quotes, then <code>+ str(…)</code>.',
        more:'<code>str()</code> turns a number into text so <code>+</code> can join them. Or use a comma: <code>print("Heading:", hub.imu.heading())</code>.'},
-      done('You can build clever questions. Next: <b>Maths formulas</b>.')
+      done('You can build clever questions. Next: <b>Math formulas</b>.')
     ]},
-    {id:'py-formula', title:'Maths formulas', icon:'ƒ', minutes:6, level:'Advanced', start:PY_START,
+    {id:'py-formula', title:'Math formulas', icon:'ƒ', minutes:6, level:'Advanced', start:PY_START,
      summary:'Write formulas with brackets, powers and umath.',
      steps:[
       {title:'Formulas are just Python',
@@ -1599,7 +1599,7 @@ const TutorialData = (() => {
       {title:'Order matters',
        text:'Print both and compare:' + pre('print(2 * 3 + 1)', 'print(2 * (3 + 1))'),
        check:() => P.has(/print\(.*\(.*[-+].*\)/), hint:'Add a <code>print</code> with brackets in it.',
-       more:'Brackets first, then <code>**</code>, then <code>* /</code>, then <code>+ -</code>, like in maths class.'},
+       more:'Brackets first, then <code>**</code>, then <code>* /</code>, then <code>+ -</code>, like in math class.'},
       {title:'Square roots and more',
        text:pre('from umath import sqrt', '', 'print(sqrt(3 ** 2 + 4 ** 2))'),
        check:() => P.has(/^from\s+umath\s+import\b/m) && P.has(/sqrt\(/), hint:'Import <code>sqrt</code> from <code>umath</code>.',
@@ -1607,7 +1607,7 @@ const TutorialData = (() => {
       {title:'Use a variable',
        text:'Formulas can use names:' + pre('light = 65', 'steer = (light - 50) * 0.8', 'print(steer)'),
        check:() => P.has(/=\s*\(\s*\w+\s*-\s*[\d.]+\s*\)\s*\*/), hint:'Write <code>(light - 50) * 0.8</code>.'},
-      done('Formulas unlocked. Great for line followers and path maths.')
+      done('Formulas unlocked. Great for line followers and path math.')
     ]}
   ]},
   {key:'py-variables', name:'Variables & Functions', icon:'📦', color:COL.variables, tutorials:[

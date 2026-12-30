@@ -248,7 +248,7 @@ const MathExpr = (() => {
         else out.push(w);
         continue;
       }
-      if (UNSUPPORTED.has(w)) return {err:w + ' is not available on the hub', at, len:w.length, hint:'The hub\'s maths library doesn\'t have it; there is no replacement.'};
+      if (UNSUPPORTED.has(w)) return {err:w + ' is not available on the hub', at, len:w.length, hint:'The hub\'s math library doesn\'t have it; there is no replacement.'};
       if (isOp(nx, '(')) {
         const c = closest(w);
         return {err:'"' + w + '" is not a math function', at, len:w.length,
@@ -363,7 +363,7 @@ const MathExpr = (() => {
   }
   function prettyHTML(src, info) { const a = parse(src); return a ? htmlOf(a, info) : esc(normalize(src)); }
 
-  // ---------- try-it calculator (JavaScript copy of the maths) ----------
+  // ---------- try-it calculator (JavaScript copy of the math) ----------
   const fact = (n) => { let r = 1; for (let i = 2; i <= n; i++) r *= i; return r; };
   const gcd2 = (a, b) => { a = Math.abs(Math.trunc(a)); b = Math.abs(Math.trunc(b)); while (b) [a, b] = [b, a % b]; return a; };
   const pyRound = (x, n) => {

@@ -95,7 +95,7 @@ const PY_API = {
       run:{sig:'run(speed)', doc:'Runs the motor at a constant speed.'},
       run_time:{sig:'run_time(speed, time, then=Stop.HOLD, wait=True)', doc:'Runs the motor at a constant speed for a given amount of time.'},
       run_angle:{sig:'run_angle(speed, rotation_angle, then=Stop.HOLD, wait=True)', doc:'Runs the motor at a constant speed by a given angle.'},
-      run_target:{sig:'run_target(speed, target_angle, then=Stop.HOLD, wait=True)', doc:'Runs the motor at a constant speed towards a given target angle.'},
+      run_target:{sig:'run_target(speed, target_angle, then=Stop.HOLD, wait=True)', doc:'Runs the motor at a constant speed toward a given target angle.'},
       run_until_stalled:{sig:'run_until_stalled(speed, then=Stop.COAST, duty_limit=None) -> int: deg', doc:'Runs the motor at a constant speed until it stalls.'},
       done:{sig:'done() -> bool', doc:'Checks if an ongoing command or maneuver is done.'},
       track_target:{sig:'track_target(target_angle)', doc:'Tracks a target angle.'},

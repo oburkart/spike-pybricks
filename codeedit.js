@@ -1,8 +1,8 @@
-/* Python editor: line numbers, current line, syntax colours taken from the block categories, indent guides,
+/* Python editor: line numbers, current line, syntax colors taken from the block categories, indent guides,
    indent/comment keys and a status bar. It wraps an existing <textarea>, so the rest of the app keeps using
    .value and its input events. Loaded after the blocks (for COL) and before app.js. */
 const PyHighlight = (() => {
-  // Block colours, darkened so they read as text on the canvas background
+  // Block colors, darkened so they read as text on the canvas background
   const shade = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - f)).toString(16).padStart(2, '0')).join('');
   const DARK = {control:.35, myblocks:.15, pybricks:.1, operators:.3, motors:.15, movement:.15, paths:.15, sensors:.4,
     light:.1, sound:.15, xbox:.1, events:.45, variables:.3};

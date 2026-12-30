@@ -100,7 +100,7 @@ note where something works differently, and the **Competition** section adds *Mi
     badges at the routines: ∥ runs in parallel, ■ waits.
   - While the program runs, the step the robot is on lights up (needs ⚙ **Log every block**, on by
     default).
-- **ƒ formula block** (Operators): type a maths formula instead of nesting many operator blocks. It
+- **ƒ formula block** (Operators): type a math formula instead of nesting many operator blocks. It
   explains mistakes in plain words.
 - **Customize** (bottom of the left rail) hides categories or blocks a team doesn't need yet. That's handy
   for beginners. Right-click a toolbox block to hide just that one.
@@ -136,7 +136,7 @@ On a **LEGO hub**, the console header also shows the **slot picker** (`slot ◀ 
 - A program with blocks the hub can't run gets ⚠ warnings, and ▶ explains what to change.
 - **⋮ > Download for SPIKE App** (home page) makes one `.py` to paste into the SPIKE App.
 
-### Moving towards Python
+### Moving toward Python
 - **</>** opens the Python panel: the program as Pybricks Python, live. Students can edit the text and
   press *Apply to blocks*, or type one line of Python to add it as a block.
 - On the home page, **⋮ > Convert to Python program** makes a Python copy of a block program. Python
@@ -177,11 +177,11 @@ Settings are kept per browser.
 
 ---
 
-## Licence
+## License
 This project's own code is © 2026 Oliver Burkart, under the [MIT License](LICENSE.md): anyone may use,
 copy, change and share it, as long as the copyright notice stays in.
 
-Third-party code in `vendor/` keeps its own licence (details in
+Third-party code in `vendor/` keeps its own license (details in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)):
 - Blockly (Apache-2.0)
 - mpy-cross v6 WebAssembly build, fork of @pybricks/mpy-cross-v6 (MIT)

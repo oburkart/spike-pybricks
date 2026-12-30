@@ -115,7 +115,7 @@ function tbHidden() {
   const shown = new Set(h.shown || []), auto = (s) => [...s].filter(k => !shown.has(k));
   return {cats:new Set((h.cats || []).concat(auto(a.cats), [...f.cats])), blocks:new Set((h.blocks || []).concat(auto(a.blocks), [...f.blocks]))};
 }
-// Hidden by the robot setup is not saved as hidden; ticked again is saved as shown.
+// Hidden by the robot setup is not saved as hidden; checked again is saved as shown.
 // Hidden by the firmware keeps whatever was saved before, so a Pybricks hub brings it back.
 function setTbHidden(h) {
   const f = fwHidden(), was = tbSaved(), keep = (s, fs, saved) =>
@@ -397,7 +397,7 @@ function ago(t) {
   return u ? rtf.format(-Math.round(n), u) : fmtDate(t);
 }
 
-// Category of a block type, for the coloured program previews
+// Category of a block type, for the colored program previews
 const typeCat = {};
 CATS.forEach(c => (c.blocks || []).forEach(it => { typeCat[it.type] = c.key; }));
 function catOf(t) {
@@ -409,7 +409,7 @@ function catOf(t) {
   if (/^(math_|logic_|text)/.test(t)) return 'operators';
   return null;
 }
-// Preview of a program: its main stack as coloured bars, or its first lines of Python. Cached until it is edited.
+// Preview of a program: its main stack as colored bars, or its first lines of Python. Cached until it is edited.
 const infoCache = new Map();
 function programInfo(m) {
   const hit = infoCache.get(m.id);

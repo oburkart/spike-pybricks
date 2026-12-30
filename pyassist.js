@@ -16,7 +16,7 @@ const PyAssist = (() => {
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
   // ---------------- what the editor knows besides PY_API ----------------
-  // Colours come from the block categories, so suggestions match the blocks and the syntax colours
+  // Colors come from the block categories, so suggestions match the blocks and the syntax colors
   const CAT_CLASS = {PrimeHub:'pybricks', Motor:'motors', DCMotor:'motors', Control:'motors', Model:'motors', ColorSensor:'sensors',
     UltrasonicSensor:'sensors', ForceSensor:'sensors', IMU:'sensors', Keypad:'sensors', StopWatch:'sensors', DriveBase:'movement', Car:'movement',
     LightMatrix:'light', ColorLight:'light', LightArray3:'light', LightArray4:'light', Speaker:'sound', Battery:'pybricks', Charger:'pybricks',
@@ -25,7 +25,7 @@ const PyAssist = (() => {
     'pybricks.tools':'pybricks', 'pybricks.iodevices':'xbox', umath:'operators', urandom:'operators', fll_paths:'paths', planner:'paths'};
   const MOD_DOC = {'pybricks.hubs':'The hub: PrimeHub.', 'pybricks.pupdevices':'Motors and sensors: Motor, ColorSensor, UltrasonicSensor, ForceSensor.',
     'pybricks.parameters':'Settings: Port, Direction, Stop, Color, Icon, Button, Side, Axis.', 'pybricks.robotics':'Driving: DriveBase.',
-    'pybricks.tools':'wait, StopWatch and more.', 'pybricks.iodevices':'XboxController.', umath:'Maths: sqrt, sin, cos, pi, radians, ...',
+    'pybricks.tools':'wait, StopWatch and more.', 'pybricks.iodevices':'XboxController.', umath:'Math: sqrt, sin, cos, pi, radians, ...',
     urandom:'Random numbers: randint, choice, random, ...', fll_paths:'The Path Plotter\'s path planner: Robot, Path. Sent to the hub with your program.',
     planner:'The same as fll_paths, under the name the Path Plotter uses.'};
   const catOf = (type) => CAT_CLASS[type] || (CLASSES[type] && CLASSES[type].members ? 'events' : 'pybricks');

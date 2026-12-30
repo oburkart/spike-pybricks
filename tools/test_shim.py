@@ -223,7 +223,7 @@ class ShimTest(unittest.TestCase):
         self.assertTrue(300 <= Clock.now - t0 <= 400)
         self.assertEqual(last('motor', 'stop')[3], {'stop': 0})
 
-    # ---- sensors and colours ----
+    # ---- sensors and colors ----
     def test_sensors(self):
         c = S.ColorSensor(S.Port.D)
         state['color'][3] = 9

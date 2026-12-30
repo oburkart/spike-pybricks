@@ -222,11 +222,11 @@ _c('GRAY', 0, 0, 50)
 _c('BLACK', 0, 0, 10)
 _c('NONE', 0, 0, 0)
 
-# LEGO colour numbers (the color module): 0 black, 1 magenta, 2 purple, 3 blue, 4 azure, 5 turquoise, 6 green,
-# 7 yellow, 8 orange, 9 red, 10 white, -1 unknown. Sensor readings -> Pybricks colours:
+# LEGO color numbers (the color module): 0 black, 1 magenta, 2 purple, 3 blue, 4 azure, 5 turquoise, 6 green,
+# 7 yellow, 8 orange, 9 red, 10 white, -1 unknown. Sensor readings -> Pybricks colors:
 _FROM_LEGO = {-1: Color.NONE, 0: Color.BLACK, 1: Color.MAGENTA, 2: Color.VIOLET, 3: Color.BLUE, 4: Color.CYAN,
               5: Color.CYAN, 6: Color.GREEN, 7: Color.YELLOW, 8: Color.ORANGE, 9: Color.RED, 10: Color.WHITE}
-# Pybricks colours -> the hub light (LEGO has 11 named colours, no HSV)
+# Pybricks colors -> the hub light (LEGO has 11 named colors, no HSV)
 _TO_LEGO = {'RED': 9, 'ORANGE': 8, 'BROWN': 8, 'YELLOW': 7, 'GREEN': 6, 'CYAN': 4, 'BLUE': 3, 'VIOLET': 2,
             'MAGENTA': 1, 'WHITE': 10, 'GRAY': 10, 'BLACK': 0, 'NONE': 0}
 _HUES = ((0, 9), (30, 8), (60, 7), (120, 6), (180, 4), (240, 3), (270, 2), (300, 1), (360, 9))
