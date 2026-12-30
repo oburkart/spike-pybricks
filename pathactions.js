@@ -323,6 +323,7 @@ const PathActions = (() => {
     S.pa = {plans:new Map(), procs:new Map(), extra:new Map(), used:false};
     let mainState = null;
     main.getBlocksByType('path_plan', false).forEach(b => {
+      if (!blockRuns(b)) return;   // a plan in a loose stack doesn't run (generator.js)
       const st = parsePlan(b.getFieldValue('PLAN')).state;
       const spots = st ? spotsOf(st) : [];
       if (!spots.length) return;

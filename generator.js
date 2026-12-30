@@ -81,6 +81,8 @@ G.forBlock['move_set_cm'] = (b) => {
   return 'MM_PER_ROT = (' + val(b,'CM') + ') * ' + (k * 10) + '\n'; };
 G.forBlock['move_set_speed'] = (b) => { useDrive();
   return 'drive_speed = (' + val(b,'SPD') + ') * 8\ndrive.settings(straight_speed=drive_speed, turn_rate=drive_speed)\n'; };
+G.forBlock['move_use_gyro'] = (b) => { useDrive();
+  return 'drive.use_gyro(' + (fld(b,'ON') === 'OFF' ? 'False' : 'True') + ')\n'; };
 G.forBlock['move_for'] = (b) => { useDrive();
   const dir = fld(b,'DIR'), u = fld(b,'UNIT'), v = val(b,'VAL');
   const turn = (dir === 'L' || dir === 'R');
@@ -213,6 +215,21 @@ function fixLists(code, w) {
 }
 const mpyFix = (c) => c.replace(/^import random$/gm, 'import urandom as random').replace(/^import math$/gm, 'import umath as math');
 
+// What runs: the stacks under "when program starts", plus the My Block definitions they can call. Stacks left
+// loose on the canvas don't run, so they aren't in the code at all (and don't add motors, sensors or modules).
+const blockRuns = (b) => /^(program_start|procedures_def)/.test(b.getRootBlock().type);
+// G.workspaceToCode, for the top blocks that run only
+function mainCode(w) {
+  G.init(w);
+  const code = [];
+  w.getTopBlocks(true).filter(blockRuns).forEach(b => {
+    let line = G.blockToCode(b);
+    if (Array.isArray(line)) line = line[0];
+    if (line) code.push(line);
+  });
+  return G.finish(code.join('\n')).replace(/^\s+\n/, '').replace(/\n\s+$/, '\n').replace(/[ \t]+\n/g, '\n');
+}
+
 // Definitions (procedures + variables) from an imported program, without its main code
 function libraryCode(id, seen, warns) {
   if (!id || seen.has(id)) return '';
@@ -272,7 +289,7 @@ function logNumber(ws) {
       b.inputList.forEach(i => { if (i.connection && i.connection.type === Blockly.ConnectionType.NEXT_STATEMENT) walk(i.connection.targetBlock(), d + 1); });
     }
   };
-  ws.getTopBlocks(true).forEach(b => walk(b, 0));
+  ws.getTopBlocks(true).filter(blockRuns).forEach(b => walk(b, 0));
   return {ids, map};
 }
 function logWrap(b, code) {
@@ -395,7 +412,7 @@ function generatePybricks(workspace, opts) {
   let libs = '';
   workspace.getBlocksByType('import_program', false).forEach(b => { libs += libraryCode(b.getFieldValue('PROG'), seen, warns); });
   if (typeof PathActions !== 'undefined') PathActions.build(workspace);   // blocks at path plan points, before the main code
-  let body = G.workspaceToCode(workspace);
+  let body = mainCode(workspace);
   body = mpyFix(fixLists(body, workspace));
   // Logged runs: an error is reported with the block that was running, then raised as before
   if (S.log) body = 'try:\n' + (body.replace(/^\s+/, '').replace(/^(?=.)/gm, '    ') || '    pass\n') +

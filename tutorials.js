@@ -2,7 +2,10 @@
    A step: title, text (for everyone), more (the "More detail" part for experienced students),
    target (CSS selector or function returning one, highlighted until the step is done),
    check(st) (Next unlocks when it returns true), hint (shown until then).
-   Checks only look at blocks attached under "when program starts" (helpers in H). */
+   Checks only look at blocks attached under "when program starts" (helpers in H).
+   LEGO firmware (tutorial.js): firmware:'pybricks' on a tutorial or a step leaves it out on LEGO hubs, and
+   firmware:'lego' on a step shows it only there; lego is an
+   extra paragraph shown only on LEGO hubs; legoCheck / legoTarget / legoHint replace check / target / hint there. */
 const TutorialData = (() => {
   // ---------------- helpers for checks ----------------
   const H = {};
@@ -22,6 +25,14 @@ const TutorialData = (() => {
   H.waitsFor = (type, pred) => H.has('ctl_wait_until', b => H.holds(b, type, pred));
   H.inLoop = (type, pred) => H.has(type, b => (!pred || pred(b)) && !!H.inside(b, H.LOOPS));
   H.plan = (b) => { const s = parsePlan(H.f(b, 'PLAN')).state; return !!(s && (s.paths || []).some(p => p.pts && p.pts.length)); };
+  // Firmware checks (block and Python tutorials): a hub of this kind ('pybricks' | 'lego', or any) is connected;
+  // the slots of the connected LEGO hub that ▶ has filled with the open program
+  H.firmware = (kind) => typeof hubLink !== 'undefined' && hubLink.connected && (!kind || hubLink.kind === kind);
+  H.slots = () => {
+    if (!H.firmware('lego')) return [];
+    const rec = hubRecord(hubLink);
+    return Object.keys(rec).filter(s => rec[s].id === progKey()).map(Number);
+  };
 
   // ---------------- helpers for Python checks ----------------
   // They read the editor with strings blanked to "" and comments removed, so "# motor_A.run(500)" doesn't count.
@@ -55,7 +66,8 @@ const TutorialData = (() => {
   const tryIt = (text, more) => ({title:'Try it on the robot',
     text:text + '<div class="tut-small">No robot right now? That\'s fine, press Next.</div>',
     target:() => (typeof hubLink !== 'undefined' && hubLink.connected) ? '#playBtn' : '#connectBtn',
-    more:more || 'Click <b>Connect</b> and choose your hub, then press <b>▶</b>. <b>■</b> stops the program. Anything the program prints shows up in the Hub console.'});
+    more:more || 'Connect your hub: click <b>Connect</b> and choose it in the list. Then press <b>▶</b>. <b>■</b> stops the program. Anything the program prints shows up in the Hub console.',
+    lego:'Check the slot picker next to the hub name first. ▶ puts the program in that slot.'});
   const python = (more) => ({title:'Peek at the Python',
     text:'Click the <b>&lt;/&gt;</b> button at the bottom right to see your blocks as Python.',
     target:'#codeBtn', check:(st) => st.clicked.has('code'), more});
@@ -73,8 +85,177 @@ const TutorialData = (() => {
   const PY_DRIVE = pyStart('left_motor = Motor(Port.A, Direction.COUNTERCLOCKWISE)', 'right_motor = Motor(Port.B)',
     'drive = DriveBase(left_motor, right_motor, wheel_diameter=56, axle_track=112)');
 
+  // ---------------- firmware and competition tutorials ----------------
+  // Not about blocks or Python, so each track gets its own copy (py: Python track, own id and progress).
+  // firmware:'both' ones only show with LEGO support on (not ?lego=0), firmware:'lego' ones only on LEGO hubs.
+  const tid = (py, s) => (py ? 'py-' : '') + s;
+  const ul = (items) => '<ul>' + items.join('') + '</ul>';
+  const diffList = () => ul(Firmware.DIFFS.map(d => '<li><b>' + d.title + '</b>: ' + d.text + '</li>'));
+  const noteList = () => ul(Firmware.NOTES.map(([t, x]) => '<li><b>' + t + '</b>: ' + x + '</li>'));
+  const PYBRICKS_LINK = '<a href="https://code.pybricks.com" target="_blank" rel="noopener">code.pybricks.com</a>';
+  const SPIKE_LINK = '<a href="https://spike.legoeducation.com" target="_blank" rel="noopener">the SPIKE App 3</a>';
+
+  const tPick = (py) => ({id:tid(py, 'fw-pick'), title:'Pick your firmware', icon:'🧭', minutes:4, level:'Beginner', firmware:'both',
+    start:py ? PY_START : undefined, summary:'Pybricks or LEGO: what firmware is, and how to tell which one your hub has.',
+    steps:[
+      {title:'The hub\'s own software',
+       text:'<b>Firmware</b> is the software inside the hub that runs your programs. A SPIKE Prime hub has one of two: <b>Pybricks</b> or <b>LEGO</b> (the one the SPIKE App 3 uses).',
+       more:'You never pick a mode in this app. The same program runs on both. When a hub connects, the app finds out which firmware it has and shows only what that hub can do.'},
+      {title:'Pybricks or LEGO?',
+       text:ul(['<li><b>Pybricks</b>: every block works, including the Xbox controller and choosing the stop button. The hub keeps the last program you sent.</li>',
+         '<li><b>LEGO</b>: the same firmware as the SPIKE App lessons. The hub keeps 20 programs in slots, and a few blocks aren\'t available.</li>']),
+       more:'Both are fine for FLL. If your team also uses the SPIKE App, LEGO firmware means you never have to reinstall anything.'},
+      {title:'Which one is on my hub?',
+       text:'Connect your hub. The label next to <b>Hub</b> at the bottom says <b>fw</b> and a version for Pybricks, or <b>LEGO</b> and a version for LEGO firmware.',
+       target:'#connectBtn', more:'No hub right now? Press Next. The <b>Connect your hub</b> tutorial goes through it step by step.'},
+      {title:'Installing',
+       text:'Pybricks is installed at ' + PYBRICKS_LINK + '. LEGO firmware is updated in ' + SPIKE_LINK + '. This app doesn\'t install firmware itself.',
+       more:'You can switch a hub back and forth whenever you like. Your programs stay in this browser, not on the hub, so nothing is lost.'},
+      done('You know your firmware. Next: <b>Connect your hub</b>.')
+    ]});
+
+  const tConnect = (py) => ({id:tid(py, 'fw-connect'), title:'Connect your hub', icon:'📶', minutes:5, level:'Beginner', firmware:'both',
+    start:py ? PY_START : undefined, summary:'Connect over Bluetooth, read the connection label, rename the hub and disconnect.',
+    steps:[
+      {title:'Get ready',
+       text:'Turn on Bluetooth on the computer and use Chrome or Edge. Switch the hub on with its center button.'},
+      {title:'Connect',
+       text:'Click <b>Connect</b> at the top and choose your hub in the list.',
+       target:'#connectBtn', check:() => H.firmware(), hint:'Click <b>Connect</b> and choose a hub. No hub? Press <b>skip step</b>.',
+       more:'Hub not in the list? Make sure no other app or computer is connected to it. A LEGO hub that connects but doesn\'t answer: close the SPIKE App on every device, restart the hub, then connect again.'},
+      {title:'Read the label',
+       text:'Next to <b>Hub</b> at the bottom you see <b>connected</b>, the firmware and its version.',
+       target:'#conState',
+       lego:'You also see the slot picker <b>slot ◀ N ▶</b> (▶ puts the program in that slot) and the battery 🔋 %.'},
+      {title:'Rename the hub', firmware:'lego',
+       text:'Click <b>hub programs</b>, then <b>Rename hub…</b> at the bottom. Pick a name your team will recognise.',
+       target:'#hubProgs', more:'The new name shows in the Connect list after the hub restarts.'},
+      {title:'Rename the hub', firmware:'pybricks',
+       text:'Pybricks hubs get their name when Pybricks is installed at ' + PYBRICKS_LINK + '. Install it again to change the name.'},
+      {title:'Disconnect',
+       text:'Click the hub name at the top (where <b>Connect</b> was) to disconnect.',
+       target:'#connectBtn', check:() => !H.firmware(), hint:'Click the hub name to disconnect.'},
+      done('You can connect any hub. Every <b>Try it on the robot</b> step starts with this.')
+    ]});
+
+  const tDiff = (py) => ({id:tid(py, 'fw-diff'), title:'What\'s different on LEGO firmware', icon:'🟨', minutes:5, level:'Beginner', firmware:'lego',
+    start:py ? PY_START : undefined, summary:'The blocks that aren\'t there, the center button, driving and slots.',
+    steps:[
+      {title:'Almost everything works',
+       text:'Your hub runs LEGO firmware. Your programs run on it with a few differences, and this tutorial shows them.',
+       more:'The app turns your program into something LEGO firmware understands when you press ▶. You don\'t need to change your programs.'},
+      {title:'Not available',
+       text:diffList(),
+       more:'These blocks are hidden from the toolbox and from Customize. A program made on a Pybricks hub keeps them, with a ⚠ warning, and ▶ explains what to change before it runs.'},
+      {title:'Works, but a bit differently',
+       text:noteList(),
+       more:'Very large programs (big path plans with the block log on) can run out of memory. Switch the block log off in <b>Settings → Hub</b> if that happens.'},
+      {title:'Slots',
+       text:'The hub keeps 20 programs. ▶ puts yours in the slot shown in the slot picker next to the hub name.',
+       target:'#slotPick', more:'The picker follows the hub\'s left and right buttons. Its own ◀ ▶ can also choose an empty slot, which the hub\'s buttons skip.'},
+      done('You know the differences. <b>Missions in hub slots</b> (Competition) shows how to use the slots.')
+    ]});
+
+  const tSlots = (py) => ({id:tid(py, 'fw-slots'), title:'Missions in hub slots', icon:'🗂️', minutes:8, level:'Intermediate', firmware:'lego',
+    start:py ? PY_START : undefined, summary:'Put missions in slots and start them from the hub, without the laptop.',
+    steps:[
+      {title:'Missions on the hub',
+       text:'A LEGO hub keeps 20 programs, one in each slot (0 to 19). Put each mission in its own slot and start it from the hub, no laptop needed.'},
+      py ? {title:'A tiny mission',
+        text:'Add a beep, so you hear the mission start:' + pre('hub.speaker.beep()'),
+        check:() => P.has(/hub\.speaker\.beep\(/), hint:'Add <code>hub.speaker.beep()</code>.'}
+      : {title:'A tiny mission',
+        text:'Snap <b>play beep</b> (Sound) under <b>when program starts</b>, so you hear the mission start.',
+        check:() => H.has('sound_beep'), hint:'Add <b>play beep</b>.'},
+      {title:'Pick a slot',
+       text:'Connect your hub. Then use ◀ ▶ in the slot picker next to the hub name to choose an empty slot, like 5.',
+       target:() => H.firmware('lego') ? '#slotPick' : '#connectBtn',
+       more:'The hub\'s own left and right buttons only go through slots that hold a program, so the picker is how a new mission gets a fresh slot.'},
+      {title:'Send it',
+       text:'Press <b>▶</b>. The console says <b>→ slot 5</b> and the program runs.',
+       target:'#playBtn', check:() => H.slots().length >= 1, hint:'Connect a LEGO hub and press <b>▶</b>.'},
+      {title:'A second slot',
+       text:'Choose another slot with the slot picker and press <b>▶</b> again.',
+       target:'#slotPick', check:() => H.slots().length >= 2, hint:'Pick a different slot, then press <b>▶</b>.',
+       more:'In a real competition each slot holds a different mission program. If a slot already holds another app program, ▶ asks before replacing it.'},
+      {title:'Hub programs',
+       text:'Click <b>hub programs</b>. It lists what ▶ put in each slot, and says when a program changed since it was sent.',
+       target:'#hubProgs', more:'<b>use slot</b> sets the slot picker, <b>run</b> starts that slot. Slots filled from another computer or the SPIKE App don\'t show.'},
+      {title:'Run it from the hub',
+       text:'Disconnect, or close the laptop. On the hub, press left or right to pick the slot, then the center button to start. The center button stops it again.'},
+      {title:'Tidy up',
+       text:'Open <b>hub programs</b> again and press <b>clear</b> on a slot you don\'t need any more.',
+       target:'#hubProgs'},
+      done('Your missions live on the hub now. Number the slots in the order you run them.')
+    ]});
+
+  const tChecklist = (py) => ({id:tid(py, 'fw-checklist'), title:'Competition day checklist', icon:'✅', minutes:5, level:'Beginner', firmware:'both',
+    start:py ? PY_START : undefined, summary:'Charge, back up, run from the hub and speed up your programs.',
+    steps:[
+      {title:'Charge',
+       text:'Charge the hub the night before, and bring the cable. Low batteries make motors weaker and moves less exact.',
+       lego:'The battery 🔋 % shows next to the hub name while it\'s connected.'},
+      {title:'Back up',
+       text:'On the home page press <b>Back up all programs</b> and copy the file to a USB stick. Programs are only saved in this browser.',
+       target:'#homeBtn'},
+      {title:'Run from the hub', firmware:'pybricks',
+       text:'Pybricks keeps the last program you sent. Send the mission, disconnect, then press the hub\'s center button to start it.',
+       more:'One program at a time: to run several missions from the hub, put them in one program and choose with the left and right buttons.'},
+      {title:'Run from the hub', firmware:'lego',
+       text:'Send each mission to its own slot (see <b>Missions in hub slots</b>). At the table pick the slot with left and right, and start it with the center button.'},
+      {title:'Switch off the block log',
+       text:'Open <b>⚙ Settings</b> and, under <b>Hub</b>, switch off <b>Log every block in the console</b> for the real runs.',
+       target:'#settingsBtn', check:() => !AppSettings.get('run.blockLog', true), hint:'Switch off the block log in Settings → Hub.',
+       more:'Programs run a little faster and use less memory. Switch it back on when you need to find a bug.'},
+      done('Ready for the competition. Good luck! 🏆')
+    ]});
+
+  const tLive = (py) => ({id:tid(py, 'fw-live'), title:'Live sensor view', icon:'📡', minutes:4, level:'Beginner', firmware:'both',
+    start:py ? PY_START : undefined, summary:'See every port and what it measures right now.',
+    steps:[
+      {title:'Look inside the robot',
+       text:'The live view shows what is plugged into each port and what it measures right now. Great for checking cables and sensor values.'},
+      {title:'Open it',
+       text:'Connect your hub, then click <b>live</b> next to ▶.',
+       target:() => H.firmware() ? '#diagBtn' : '#connectBtn',
+       more:'On a Pybricks hub the app first starts a small live-view program, which stops a program that is running.',
+       lego:'No program needed: the hub sends its sensor values by itself, so the live view starts straight away.'},
+      {title:'Read the ports',
+       text:'Turn a motor by hand and watch its angle. Wave at the distance sensor, press the force sensor, hold a colour under the colour sensor.'},
+      {title:'Check the names',
+       text:'The names next to the ports come from <b>Robot setup</b>. Something on the wrong port? Open Robot setup and fix it.',
+       target:'#robotBtn'},
+      done('Use the live view before every run to check the robot is plugged in right.')
+    ]});
+
+  // Paths: a test square, then wheel size and axle track (blocks: the plan's Setup tab; Python: the DriveBase line)
+  const tTune = (py) => ({id:tid(py, 'fw-tune'), title:'Tune paths for your hub', icon:'📐', minutes:10, level:'Intermediate', firmware:'both',
+    start:py ? PY_DRIVE : undefined, summary:'Drive a test square, then fix the wheel size and axle track.',
+    steps:[
+      {title:'Why tune?',
+       text:'A robot only lands where you planned if the program knows it exactly: how big the wheels are and how far apart they are.',
+       lego:'Tune on the hub you\'ll compete with. The app drives the wheels itself on LEGO firmware, so the numbers can come out a little different.'},
+      py ? {title:'A test square',
+        text:'Drive a 30 cm square:' + pre('for i in range(4):', '    drive.straight(300)', '    drive.turn(90)'),
+        check:() => P.inLoop(/\.straight\(/) && P.inLoop(/\.turn\(/), hint:'<code>straight</code> and <code>turn</code> inside the loop.'}
+      : {title:'A test square',
+        text:'Snap <b>run path plan</b> (Paths) under <b>when program starts</b>. Click <b>✎</b>, set the start in <b>Setup</b>, then draw a 30 cm square in <b>Paths</b> that ends at the start. Press <b>Done</b>.',
+        target:'.rail-item[data-key="paths"]', check:() => H.has('path_plan', H.plan), hint:'Add a path plan with points.'},
+      tryIt('Mark the start with tape and run. Does the robot come back to the tape, facing the same way?'),
+      {title:'Fix the distance',
+       text:py ? 'Sides too short? Make <code>wheel_diameter</code> a little smaller. Too long? A little bigger.'
+         : 'Sides too short? In the plan\'s <b>Setup</b>, make the wheel size a little smaller. Too long? A little bigger.',
+       more:'The program works out how far to turn the wheels from their size. If it thinks they\'re bigger than they are, it turns them too little and the robot falls short.'},
+      {title:'Fix the turns',
+       text:py ? 'Corners less than 90°? Make <code>axle_track</code> a little bigger. More than 90°? A little smaller.'
+         : 'Corners less than 90°? In <b>Setup</b>, make the axle track a little bigger. More than 90°? A little smaller.',
+       more:'With the gyro on, turns are measured by the hub itself. Then check the hub sits flat and the robot stands still when the program starts.'},
+      done('Tuned! Run the square again after you change the wheels or the hub.')
+    ]});
+
   // ---------------- content ----------------
   const SECTIONS = [
+  {key:'start', name:'Getting started', icon:'🚀', color:COL.events, tutorials:[tPick(false), tConnect(false), tDiff(false)]},
   {key:'motors', name:'Motors', icon:'⚙️', color:COL.motors, tutorials:[
     {id:'first-motor', title:'Run a motor', icon:'🔄', minutes:5, level:'Beginner',
      summary:'Make a motor turn and see the Python behind your blocks.',
@@ -196,7 +377,8 @@ const TutorialData = (() => {
       {title:'Find the end',
        text:'Snap <b>A set speed to 30 %</b> and then <b>A run until stalled</b> under <b>when program starts</b>.',
        check:() => H.has('motor_run_stalled'), hint:'Add <b>run until stalled</b>.',
-       more:'Use a slow speed: stalling at full speed bangs the parts together. The direction comes from the speed\'s sign, so use a negative speed to stall the other way.'},
+       more:'Use a slow speed: stalling at full speed bangs the parts together. The direction comes from the speed\'s sign, so use a negative speed to stall the other way.',
+       lego:'The app works out a stall from the motor\'s speed, so it takes a moment longer to notice than on Pybricks. The arm ends up in the same place.'},
       {title:'Call it zero',
        text:'Add <b>A reset angle to 0 degrees</b> right after it.',
        check:() => H.has('motor_reset'), hint:'Add <b>reset angle</b> after the stall block.'},
@@ -220,11 +402,13 @@ const TutorialData = (() => {
       {title:'Write a word',
        text:'Add <b>write Hello</b>. Type your robot\'s name!',
        check:() => H.has('light_write'), hint:'Add <b>write</b>.',
-       more:'Long text scrolls across the screen. <b>show number</b> shows numbers, handy for showing which mission is selected.'},
+       more:'Long text scrolls across the screen. <b>show number</b> shows numbers, handy for showing which mission is selected.',
+       lego:'<b>show number</b> doesn\'t scroll: numbers up to two digits fit on the screen at once.'},
       {title:'Button light',
        text:'Add <b>set hub light to red</b> and choose a color.',
        check:() => H.has('light_hub') || H.has('light_blink'), hint:'Add <b>set hub light to</b>.',
-       more:'<b>blink</b> and <b>animate</b> make the light flash. A light that changes at each mission step makes testing easier.'},
+       more:'<b>blink</b> and <b>animate</b> make the light flash. A light that changes at each mission step makes testing easier.',
+       lego:'The hub has 11 light colours, so cyan and violet show as the nearest one. <b>blink</b> and <b>animate</b> work the same: the app flashes the light for you.'},
       tryIt('Run it and watch the hub.'),
       done('Your robot can talk with lights!')
     ]},
@@ -241,7 +425,8 @@ const TutorialData = (() => {
       {title:'A melody',
        text:'Add <b>play melody</b>. Click the <b>♪</b> notes on the block to open the melody editor and write a tune.',
        check:() => H.has('sound_notes'), hint:'Add <b>play melody</b>.',
-       more:'Tempo is beats per minute. In Python the melody is a list of notes like <code>C4/4</code>: note C, octave 4, a quarter note.'},
+       more:'Tempo is beats per minute. In Python the melody is a list of notes like <code>C4/4</code>: note C, octave 4, a quarter note.',
+       lego:'The notes are played as beeps: the same tune, with a slightly different sound.'},
       {title:'Not too loud',
        text:'Put <b>set volume to 50 %</b> at the top.',
        check:() => H.has('sound_volume'), hint:'Add <b>set volume</b>.'},
@@ -255,7 +440,8 @@ const TutorialData = (() => {
      steps:[
       {title:'Driving needs two motors',
        text:'A driving robot has a <b>left</b> wheel motor and a <b>right</b> wheel motor. Movement blocks control both at once so the robot drives straight.',
-       more:'In Pybricks this is a <code>DriveBase</code>. It knows the wheel size and how far apart the wheels are, so it can drive in mm and turn in degrees.'},
+       more:'In Pybricks this is a <code>DriveBase</code>. It knows the wheel size and how far apart the wheels are, so it can drive in mm and turn in degrees.',
+       lego:'The Movement blocks work the same. LEGO firmware has no DriveBase of its own, so the app drives the two wheels itself, and with <b>use gyro for movement</b> on it steers with the hub\'s gyro. Turns may land a degree or two differently.'},
       cat('movement', 'Movement', 'Click <b>Movement</b> on the left. These pink blocks drive the robot.'),
       {title:'Which ports?',
        text:'Snap <b>set movement motors to A + B</b> under <b>when program starts</b>. Change the letters to the ports of your <b>left</b> and <b>right</b> wheel motors.',
@@ -282,7 +468,8 @@ const TutorialData = (() => {
        text:'Snap <b>move ↑ for 10 rotations</b> under <b>when program starts</b>, set it to <b>20 cm</b>.',
        check:() => H.has('move_for', b => H.f(b, 'DIR') === 'F' && H.f(b, 'UNIT') === 'cm' && H.num(b, 'VAL') === 20),
        hint:'Direction <b>↑</b>, number <b>20</b>, unit <b>cm</b>.',
-       more:'In Python: <code>drive.straight(200)</code>. Pybricks measures distance in mm, so the block multiplies cm by 10.'},
+       more:'In Python: <code>drive.straight(200)</code>. Pybricks measures distance in mm, so the block multiplies cm by 10.',
+       lego:'Driving works the same on your hub. The app moves the two wheels together for you.'},
       {title:'And back again',
        text:'Add another <b>move for</b> block, click <b>↑</b> and choose <b>↓</b>, also 20 cm.',
        check:() => H.has('move_for', b => H.f(b, 'DIR') === 'B'), hint:'Pick <b>↓</b> on a second <b>move for</b>.'},
@@ -300,7 +487,8 @@ const TutorialData = (() => {
      steps:[
       {title:'Two kinds of turns',
        text:'A robot can <b>spin</b> on the spot like a dancer, or <b>steer</b> in a curve like a car.',
-       more:'Spinning: one wheel goes forward, the other backward. Steering: both go forward, one faster.'},
+       more:'Spinning: one wheel goes forward, the other backward. Steering: both go forward, one faster.',
+       lego:'Turning works the same. With <b>use gyro for movement</b> on, the app steers with the hub\'s gyro, so turns may land a degree or two differently than on Pybricks.'},
       {title:'Turn right',
        text:'Snap <b>move ↑ for 10 rotations</b> under <b>when program starts</b>. Change <b>↑</b> to <b>→</b>, the unit to <b>degrees</b> and the number to <b>90</b>.',
        check:() => H.has('move_for', b => H.f(b, 'DIR') === 'R' && H.f(b, 'UNIT') === 'degrees' && H.num(b, 'VAL') === 90),
@@ -322,7 +510,8 @@ const TutorialData = (() => {
      steps:[
       {title:'Square challenge',
        text:'A square is 4 equal sides and 4 right turns. Your robot will drive one!',
-       more:'This is how FLL routes are built: straight, turn, straight, turn. Small errors add up, so exact setup matters.'},
+       more:'This is how FLL routes are built: straight, turn, straight, turn. Small errors add up, so exact setup matters.',
+       lego:'Nothing changes on your hub: the app drives the wheels and, with the gyro on, keeps the heading for you.'},
       {title:'One side and one corner',
        text:'Under <b>when program starts</b>: <b>move ↑ for 20 cm</b>, then <b>move → for 90 degrees</b>.',
        check:() => H.has('move_for', b => H.f(b, 'DIR') === 'F') && H.has('move_for', b => H.f(b, 'DIR') === 'R'),
@@ -433,11 +622,12 @@ const TutorialData = (() => {
      steps:[
       {title:'Game over',
        text:'<b>stop program</b> ends everything at once: loops, motors, all of it.',
-       more:'In Python: <code>raise SystemExit</code>. When a program ends, Pybricks stops the motors.'},
+       more:'In Python: <code>raise SystemExit</code>. When a program ends, Pybricks stops the motors.',
+       lego:'The hub\'s center button always stops the program too. That can\'t be changed on LEGO firmware, so this tutorial skips the stop-button step.'},
       {title:'Stop on a button',
        text:'Build <b>repeat while true</b> with an <b>if right button pressed?</b> inside, and put <b>stop program</b> (Control) inside the <b>if</b>.',
        check:() => H.has('ctl_stop', b => !!H.inside(b, 'controls_if')), hint:'<b>stop program</b> must be inside an <b>if</b>.'},
-      {title:'Choose the stop button',
+      {title:'Choose the stop button', firmware:'pybricks',
        text:'From <b>Pybricks</b>, put <b>set program stop button to</b> at the top and choose <b>bluetooth</b>.',
        check:() => H.has('pb_stop_button'), hint:'Find it in the Pybricks category.',
        more:'Normally the hub\'s <b>center</b> button stops programs. Change it if your program needs the center button. With <b>none</b>, hold center for 3 seconds to switch the hub off.'},
@@ -530,7 +720,8 @@ const TutorialData = (() => {
       {title:'Buttons',
        text:'Snap <b>wait until</b> with <b>left button pressed?</b> under <b>when program starts</b>.',
        check:() => H.waitsFor('hub_button'), hint:'Put the button block inside <b>wait until</b>.',
-       more:'The center button stops programs, unless you change it with Pybricks → <b>set program stop button</b>.'},
+       more:'The center button stops programs, unless you change it with Pybricks → <b>set program stop button</b>.',
+       lego:'Programs can read the <b>left</b> and <b>right</b> buttons. The center button always stops the program.'},
       {title:'Tilt',
        text:'Add <b>repeat while true</b> with <b>print pitch angle in degrees</b> and <b>wait 100 ms</b> inside. Tilt the hub and watch.',
        check:() => H.has('pb_print', b => H.holds(b, 'hub_angle', x => H.f(x, 'AXIS') !== 'YAW')), hint:'Print <b>pitch</b> or <b>roll</b> angle.',
@@ -538,10 +729,13 @@ const TutorialData = (() => {
       {title:'Which side is up?',
        text:'From Pybricks, put <b>hub top side is up?</b> into an <b>if</b> inside your loop.',
        check:() => H.has('controls_if', b => H.holds(b, 'pb_is_up')), hint:'Put <b>side is up?</b> in an <b>if</b>.'},
-      {title:'Battery',
+      {title:'Battery', firmware:'pybricks',
        text:'Print <b>battery voltage (mV)</b> (Pybricks).',
        check:() => H.prints('pb_battery'), hint:'Put <b>battery voltage</b> inside <b>print</b>.',
        more:'A full battery reads about 8300 mV. Low batteries make motors weaker and moves less exact, so charge before competitions!'},
+      {title:'Battery', firmware:'lego',
+       text:'Look next to the hub name at the top of the Hub console: <b>🔋</b> shows how full the battery is.',
+       more:'On LEGO firmware programs can\'t read the battery voltage yet, so the app shows the charge for you. Low batteries make motors weaker and moves less exact, so charge before competitions!'},
       done('You know the hub\'s own sensors. The <b>gyro</b> gets its own tutorial next.')
     ]},
     {id:'gyro', title:'The gyro (heading)', icon:'🧭', minutes:8, level:'Intermediate',
@@ -549,7 +743,8 @@ const TutorialData = (() => {
      steps:[
       {title:'A built-in compass',
        text:'The hub knows how far it has turned. That\'s the <b>heading</b>, or <b>yaw angle</b>.',
-       more:'The heading counts degrees, getting bigger when the robot turns right (clockwise, seen from above). Keep the robot still while the program starts: the gyro sets itself up when it isn\'t moving.'},
+       more:'The heading counts degrees, getting bigger when the robot turns right (clockwise, seen from above). Keep the robot still while the program starts: the gyro sets itself up when it isn\'t moving.',
+       lego:'The heading works the same way: it also gets bigger turning right. (LEGO counts the other way round, and the app swaps it for you.)'},
       {title:'Start at zero',
        text:'Snap <b>reset heading to 0 degrees</b> (Pybricks) under <b>when program starts</b>.',
        check:() => H.has('pb_reset_heading'), hint:'Find <b>reset heading</b> in Pybricks.'},
@@ -585,7 +780,8 @@ const TutorialData = (() => {
        more:'The timer counts in seconds with decimals. In Python it\'s a <code>StopWatch</code> that counts milliseconds; the block divides by 1000. Timers are also great as a safety: <b>repeat until timer &gt; 5</b> never runs forever.'},
       tryIt('Run it. Press the left button as fast as you can after the beep!'),
       done('Can you beat 0.3 seconds?')
-    ]}
+    ]},
+    tLive(false)
   ]},
   {key:'operators', name:'Operators', icon:'➗', color:COL.operators, tutorials:[
     {id:'ops-basic', title:'Operators: math and compare', icon:'➕', minutes:5, level:'Beginner',
@@ -714,7 +910,8 @@ const TutorialData = (() => {
      summary:'Print messages, use the console and meet the Python.',
      steps:[
       {title:'What is Pybricks?',
-       text:'<b>Pybricks</b> is the software on your hub. It runs <b>Python</b>, a real programming language. Your blocks become Python!'},
+       text:'<b>Pybricks</b> is the software on your hub. It runs <b>Python</b>, a real programming language. Your blocks become Python!',
+       lego:'Your hub runs LEGO firmware instead of Pybricks. Your blocks still become Pybricks Python, and the app sends the hub a small helper that makes that Python work on LEGO firmware.'},
       cat('pybricks', 'Pybricks', 'Click <b>Pybricks</b> on the left.'),
       {title:'Say hello',
        text:'Snap <b>print Hello</b> under <b>when program starts</b>.',
@@ -722,7 +919,8 @@ const TutorialData = (() => {
        more:'<code>print()</code> sends text to the computer. It\'s the best way to see what your robot is thinking.'},
       tryIt('Run it and look at the Hub console at the bottom: Hello!'),
       python('Change the text in the panel and press <b>Apply to blocks</b>: the blocks change too. That\'s how you can move from blocks to Python step by step.'),
-      done('You met Pybricks! The Pybricks category also has gyro, battery and stop-button blocks.')
+      Object.assign(done('You met Pybricks! The Pybricks category also has gyro, battery and stop-button blocks.'),
+        {lego:'The battery and stop-button blocks only work with Pybricks firmware, so they aren\'t in the toolbox for your hub.'})
     ]},
     {id:'debugging', title:'Debugging with print', icon:'🐞', minutes:6, level:'Intermediate',
      summary:'Find out why the robot does something unexpected.',
@@ -790,11 +988,14 @@ const TutorialData = (() => {
        check:() => H.count('path_plan', H.plan) >= 2, hint:'You need two path plans with points.',
        more:'Each plan starts where you set its start pose, so start plan 2 where plan 1 ends. "Return to start" only runs in the last plan of the program.'},
       tryIt('Put the robot exactly on its start spot and run.'),
-      done('You can plan whole missions now. Good luck at the competition! 🏆')
-    ]}
+      done('You can plan whole missions now. Good luck at the competition! 🏆' +
+        (Firmware.on ? ' Robot lands off target? <b>Tune paths for your hub</b> is next.' : ''))
+    ]},
+    tTune(false)
   ]},
+  {key:'competition', name:'Competition', icon:'🏆', color:COL.myblocks, tutorials:[tSlots(false), tChecklist(false)]},
   {key:'xbox', name:'Remote control', icon:'🎮', color:COL.xbox, tutorials:[
-    {id:'xbox', title:'Drive with an Xbox controller', icon:'🎮', minutes:8, level:'Intermediate',
+    {id:'xbox', title:'Drive with an Xbox controller', icon:'🎮', minutes:8, level:'Intermediate', firmware:'pybricks',
      summary:'Build a tank drive with the two joysticks.',
      steps:[
       {title:'Remote control!',
@@ -825,6 +1026,7 @@ const TutorialData = (() => {
   // ---------------- Python track: the same topics, typed as Pybricks Python ----------------
   // Tutorials here open a Python program (start = its code); checks use P instead of H.
   const PY_SECTIONS = [
+  {key:'py-start', name:'Getting started', icon:'🚀', color:COL.events, tutorials:[tPick(true), tConnect(true), tDiff(true)]},
   {key:'py-motors', name:'Motors', icon:'⚙️', color:COL.motors, tutorials:[
     {id:'py-first-motor', title:'Run a motor', icon:'🔄', minutes:6, level:'Beginner', start:PY_START,
      summary:'Type your first Python and make a motor turn.',
@@ -944,7 +1146,8 @@ const TutorialData = (() => {
       {title:'Find the end',
        text:'Push slowly, with half the strength:' + pre('motor_A.run_until_stalled(-200, duty_limit=50)'),
        check:() => P.has(/\.run_until_stalled\(/), hint:'Add <code>run_until_stalled</code>.',
-       more:'The sign of the speed picks the direction. <code>duty_limit=50</code> uses 50 % strength so nothing bends. <code>duty_limit=</code> is a <b>keyword argument</b>: you name the setting you want to change.'},
+       more:'The sign of the speed picks the direction. <code>duty_limit=50</code> uses 50 % strength so nothing bends. <code>duty_limit=</code> is a <b>keyword argument</b>: you name the setting you want to change.',
+       lego:'The app works out a stall from the motor\'s speed, so it takes a moment longer to notice than on Pybricks. The arm ends up in the same place.'},
       {title:'Call it zero',
        text:'Right after it, add <code>motor_A.reset_angle(0)</code>.',
        check:() => P.before(/\.run_until_stalled\(/, /\.reset_angle\(/), hint:'<code>reset_angle</code> must come <b>after</b> the stall line.'},
@@ -968,11 +1171,13 @@ const TutorialData = (() => {
       {title:'Write a word',
        text:'Scroll your robot\'s name across the screen:' + pre('hub.display.text("Hello")'),
        check:() => P.has(/hub\.display\.text\(/), hint:'Add <code>hub.display.text("…")</code>.',
-       more:'Text goes in quotes. <code>hub.display.number(42)</code> shows a number, handy for showing which mission is selected.'},
+       more:'Text goes in quotes. <code>hub.display.number(42)</code> shows a number, handy for showing which mission is selected.',
+       lego:'<code>hub.display.number()</code> doesn\'t scroll: numbers up to two digits fit on the screen at once.'},
       {title:'Button light',
        text:'Turn the button light red:' + pre('hub.light.on(Color.RED)'),
        check:() => P.has(/hub\.light\.(on|blink|animate)\(/), hint:'Add <code>hub.light.on(Color.RED)</code>.',
-       more:'<code>hub.light.blink(Color.GREEN, [500, 500])</code> flashes it: 500 ms on, 500 ms off.'},
+       more:'<code>hub.light.blink(Color.GREEN, [500, 500])</code> flashes it: 500 ms on, 500 ms off.',
+       lego:'The hub has 11 light colours, so <code>Color.CYAN</code> and <code>Color.VIOLET</code> show as the nearest one. <code>blink</code> and <code>animate</code> work the same: the app flashes the light for you.'},
       tryIt('Run it and watch the hub.'),
       done('Your robot can talk with lights!')
     ]},
@@ -988,7 +1193,8 @@ const TutorialData = (() => {
       {title:'A melody',
        text:'Play a list of notes:' + pre('hub.speaker.play_notes(["C4/4", "E4/4", "G4/2"], tempo=120)'),
        check:() => P.has(/hub\.speaker\.play_notes\(/), hint:'Add <code>play_notes</code> with a list in [ ].',
-       more:'<code>C4/4</code> is note C, octave 4, a quarter note; <code>/2</code> is a half note. <code>R/4</code> is a rest and <code>C#4/4</code> is C sharp. Tempo is beats per minute.'},
+       more:'<code>C4/4</code> is note C, octave 4, a quarter note; <code>/2</code> is a half note. <code>R/4</code> is a rest and <code>C#4/4</code> is C sharp. Tempo is beats per minute.',
+       lego:'The notes are played as beeps: the same tune, with a slightly different sound.'},
       {title:'Not too loud',
        text:'Put <code>hub.speaker.volume(50)</code> <b>before</b> your sounds.',
        check:() => P.before(/hub\.speaker\.volume\(/, /hub\.speaker\.(beep|play_notes)\(/), hint:'The volume line must come before the beep.'},
@@ -1002,7 +1208,8 @@ const TutorialData = (() => {
      steps:[
       {title:'Driving needs two motors',
        text:'A <code>DriveBase</code> controls the left and right wheel motors together, so the robot drives straight and turns exactly.',
-       more:'It knows the wheel size and how far apart the wheels are, so it can drive in mm and turn in degrees.'},
+       more:'It knows the wheel size and how far apart the wheels are, so it can drive in mm and turn in degrees.',
+       lego:'<code>DriveBase</code> works the same. LEGO firmware has no DriveBase of its own, so the app drives the two wheels itself, and with <code>drive.use_gyro(True)</code> it steers with the hub\'s gyro. Turns may land a degree or two differently.'},
       {title:'The wheel motors',
        text:'Set up both wheel motors. Change the ports to match your robot:' + pre('left_motor = Motor(Port.A, Direction.COUNTERCLOCKWISE)', 'right_motor = Motor(Port.B)'),
        check:() => P.count(/=\s*Motor\(/) >= 2 && P.has(/Motor\([^)]*Direction\.COUNTERCLOCKWISE/),
@@ -1027,7 +1234,8 @@ const TutorialData = (() => {
      steps:[
       {title:'Drive straight',
        text:'The setup lines are already there. Drive 20 cm forward:' + pre('drive.straight(200)'),
-       check:() => P.has(/\.straight\(\s*200\s*\)/), hint:'Distances are in mm: 20 cm is <b>200</b>.'},
+       check:() => P.has(/\.straight\(\s*200\s*\)/), hint:'Distances are in mm: 20 cm is <b>200</b>.',
+       lego:'Driving works the same on your hub. The app moves the two wheels together for you.'},
       {title:'And back again',
        text:'Drive back with a negative distance: <code>drive.straight(-200)</code>.',
        check:() => P.has(/\.straight\(\s*-/), hint:'Put a minus in front of the distance.'},
@@ -1043,7 +1251,8 @@ const TutorialData = (() => {
      summary:'Spin in place and steer in curves.',
      steps:[
       {title:'Two kinds of turns',
-       text:'A robot can <b>spin</b> on the spot or <b>steer</b> in a curve like a car.'},
+       text:'A robot can <b>spin</b> on the spot or <b>steer</b> in a curve like a car.',
+       lego:'Turning works the same, and both <code>curve</code> and <code>arc</code> work. With <code>drive.use_gyro(True)</code> the app steers with the hub\'s gyro, so turns may land a degree or two differently than on Pybricks.'},
       {title:'Turn right',
        text:'Spin a quarter turn to the right:' + pre('drive.turn(90)'),
        check:() => P.has(/\.turn\(\s*90\s*\)/), hint:'Add <code>drive.turn(90)</code>.',
@@ -1063,7 +1272,8 @@ const TutorialData = (() => {
      summary:'Combine driving and turning, then shorten it with a loop.',
      steps:[
       {title:'Square challenge',
-       text:'A square is 4 equal sides and 4 right turns.'},
+       text:'A square is 4 equal sides and 4 right turns.',
+       lego:'Nothing changes on your hub: the app drives the wheels and, with the gyro on, keeps the heading for you.'},
       {title:'One side and one corner',
        text:pre('drive.straight(200)', 'drive.turn(90)'),
        check:() => P.has(/\.straight\(/) && P.has(/\.turn\(/), hint:'One <code>straight</code> and one <code>turn</code>.'},
@@ -1164,11 +1374,12 @@ const TutorialData = (() => {
      summary:'End the whole program, and choose the stop button.',
      steps:[
       {title:'Game over',
-       text:'<code>raise SystemExit</code> ends everything at once: loops, motors, all of it.'},
+       text:'<code>raise SystemExit</code> ends everything at once: loops, motors, all of it.',
+       lego:'The hub\'s center button always stops the program too. That can\'t be changed on LEGO firmware, so this tutorial skips the stop-button step.'},
       {title:'Stop on a button',
        text:pre('while True:', '    if Button.RIGHT in hub.buttons.pressed():', '        raise SystemExit', '    wait(10)'),
        check:() => P.under(/^if\b/, /^raise\s+SystemExit\b/), hint:'<code>raise SystemExit</code> must be indented under the <code>if</code>.'},
-      {title:'Choose the stop button',
+      {title:'Choose the stop button', firmware:'pybricks',
        text:'Near the top, under <code>hub = PrimeHub()</code>, add:' + pre('hub.system.set_stop_button(Button.BLUETOOTH)'),
        check:() => P.has(/hub\.system\.set_stop_button\(/), hint:'Add <code>hub.system.set_stop_button(…)</code>.',
        more:'Normally <code>Button.CENTER</code> stops programs. Change it if your program needs the center button. With <code>None</code>, hold center for 3 seconds to switch the hub off.'},
@@ -1261,7 +1472,8 @@ const TutorialData = (() => {
        text:'The hub has buttons, a tilt sensor and a battery meter. No extra parts needed!'},
       {title:'Buttons',
        text:pre('while Button.LEFT not in hub.buttons.pressed():', '    wait(10)'),
-       check:() => P.has(/hub\.buttons\.pressed\(\)/), hint:'Use <code>hub.buttons.pressed()</code>.'},
+       check:() => P.has(/hub\.buttons\.pressed\(\)/), hint:'Use <code>hub.buttons.pressed()</code>.',
+       lego:'Programs can read <code>Button.LEFT</code> and <code>Button.RIGHT</code>. The center button always stops the program.'},
       {title:'Tilt',
        text:'Tilt the hub and watch the numbers:' + pre('while True:', '    pitch, roll = hub.imu.tilt()', '    print(pitch, roll)', '    wait(100)'),
        check:() => P.inLoop(/hub\.imu\.tilt\(\)/), hint:'<code>hub.imu.tilt()</code> inside a loop.',
@@ -1269,10 +1481,13 @@ const TutorialData = (() => {
       {title:'Which side is up?',
        text:'Inside the loop, add:' + pre('    if hub.imu.up() == Side.TOP:', '        hub.display.icon(Icon.HAPPY)'),
        check:() => P.has(/^\s*(if|elif)\b.*hub\.imu\.up\(\)/m), hint:'Use <code>hub.imu.up()</code> in an <code>if</code>.'},
-      {title:'Battery',
+      {title:'Battery', firmware:'pybricks',
        text:'Above the loop, add <code>print(hub.battery.voltage())</code>.',
        check:() => P.has(/print\(.*hub\.battery\.voltage\(\)/), hint:'Put <code>hub.battery.voltage()</code> inside <code>print( )</code>.',
        more:'A full battery reads about 8300 mV. Low batteries make moves less exact, so charge before competitions!'},
+      {title:'Battery', firmware:'lego',
+       text:'Look next to the hub name at the top of the Hub console: <b>🔋</b> shows how full the battery is.',
+       more:'On LEGO firmware programs can\'t read <code>hub.battery.voltage()</code> yet, so the app shows the charge for you. Low batteries make moves less exact, so charge before competitions!'},
       done('You know the hub\'s own sensors. The <b>gyro</b> is next.')
     ]},
     {id:'py-gyro', title:'The gyro (heading)', icon:'🧭', minutes:8, level:'Intermediate', start:PY_DRIVE,
@@ -1280,7 +1495,8 @@ const TutorialData = (() => {
      steps:[
       {title:'A built-in compass',
        text:'<code>hub.imu.heading()</code> tells you how far the robot has turned.',
-       more:'It counts degrees, getting bigger when the robot turns right. Keep the robot still while the program starts: the gyro sets itself up when it isn\'t moving.'},
+       more:'It counts degrees, getting bigger when the robot turns right. Keep the robot still while the program starts: the gyro sets itself up when it isn\'t moving.',
+       lego:'<code>heading()</code> works the same way: it also gets bigger turning right. (LEGO counts the other way round, and the app swaps it for you.)'},
       {title:'Start at zero',
        text:'Add <code>hub.imu.reset_heading(0)</code>.',
        check:() => P.has(/hub\.imu\.reset_heading\(/), hint:'Add <code>reset_heading</code>.'},
@@ -1295,7 +1511,8 @@ const TutorialData = (() => {
       {title:'Let DriveBase use it',
        text:'Even easier: add <code>drive.use_gyro(True)</code> after the setup. Now <code>straight()</code> and <code>turn()</code> use the gyro by themselves.',
        check:() => P.has(/\.use_gyro\(\s*True/), hint:'Add <code>drive.use_gyro(True)</code>.',
-       more:'This needs Pybricks 3.3 or newer.'},
+       more:'This needs Pybricks 3.3 or newer.',
+       lego:'This works on your hub too: the app steers the wheels with the gyro.'},
       tryIt('Run it. The robot turns until the gyro says 90°.'),
       done('Gyro turns are a secret weapon in FLL.', 'Gyros drift a little over time. Reset the heading at the start of each mission.')
     ]},
@@ -1320,7 +1537,8 @@ const TutorialData = (() => {
        more:'<code>/ 1000</code> turns milliseconds into seconds. A comma in <code>print</code> puts a space between the values.'},
       tryIt('Run it. Press the left button as fast as you can after the beep!'),
       done('Can you beat 0.3 seconds?')
-    ]}
+    ]},
+    tLive(true)
   ]},
   {key:'py-operators', name:'Operators', icon:'➗', color:COL.operators, tutorials:[
     {id:'py-ops-basic', title:'Operators: math and compare', icon:'➕', minutes:5, level:'Beginner', start:PY_START,
@@ -1336,8 +1554,12 @@ const TutorialData = (() => {
        text:'Add the import at the top, then print a random number. Run it a few times!' + pre('from urandom import randint', '', 'print(randint(1, 10))'),
        check:() => P.has(/^from\s+urandom\s+import\b.*\brandint\b/m) && P.has(/randint\(/), hint:'You need the import and <code>randint(1, 10)</code>.',
        more:'<code>urandom</code> is the hub\'s random library (<code>random</code> on a computer).'},
-      {title:'Compare',
+      {title:'Compare', firmware:'pybricks',
        text:pre('if hub.battery.voltage() < 7500:', '    print("Charge me!")'),
+       check:() => P.has(/^\s*(if|elif|while)\b.*(<|>|==|!=)/m), hint:'Use a comparison in an <code>if</code>.',
+       more:'<code>==</code> compares; a single <code>=</code> stores a value. <code>!=</code> is "not equal", <code>&lt;=</code> and <code>&gt;=</code> include the number itself.'},
+      {title:'Compare', firmware:'lego',
+       text:pre('if hub.imu.heading() > 90:', '    print("Turned too far!")'),
        check:() => P.has(/^\s*(if|elif|while)\b.*(<|>|==|!=)/m), hint:'Use a comparison in an <code>if</code>.',
        more:'<code>==</code> compares; a single <code>=</code> stores a value. <code>!=</code> is "not equal", <code>&lt;=</code> and <code>&gt;=</code> include the number itself.'},
       done('Maths and questions: done! Next: <b>and, or, not</b>.')
@@ -1359,10 +1581,14 @@ const TutorialData = (() => {
        text:'<code>print(round(3.7))</code>',
        check:() => P.has(/round\(/), hint:'Use <code>round( )</code>.',
        more:'<code>round(3.14159, 2)</code> keeps 2 decimals. Halves round to the even number: <code>round(2.5)</code> is 2.'},
-      {title:'Join text',
+      {title:'Join text', firmware:'pybricks',
        text:pre('print("Battery: " + str(hub.battery.voltage()))'),
        check:() => P.has(/print\(\s*f?""\s*(\+|,)|print\(\s*f""/), hint:'Text in quotes, then <code>+ str(…)</code>.',
        more:'<code>str()</code> turns a number into text so <code>+</code> can join them. Or use a comma: <code>print("Battery:", hub.battery.voltage())</code>.'},
+      {title:'Join text', firmware:'lego',
+       text:pre('print("Heading: " + str(hub.imu.heading()))'),
+       check:() => P.has(/print\(\s*f?""\s*(\+|,)|print\(\s*f""/), hint:'Text in quotes, then <code>+ str(…)</code>.',
+       more:'<code>str()</code> turns a number into text so <code>+</code> can join them. Or use a comma: <code>print("Heading:", hub.imu.heading())</code>.'},
       done('You can build clever questions. Next: <b>Maths formulas</b>.')
     ]},
     {id:'py-formula', title:'Maths formulas', icon:'ƒ', minutes:6, level:'Advanced', start:PY_START,
@@ -1452,7 +1678,8 @@ const TutorialData = (() => {
      summary:'Print messages, use the console and read the imports.',
      steps:[
       {title:'What is Pybricks?',
-       text:'<b>Pybricks</b> is the software on your hub. It runs <b>MicroPython</b>, a small version of Python.'},
+       text:'<b>Pybricks</b> is the software on your hub. It runs <b>MicroPython</b>, a small version of Python.',
+       lego:'Your hub runs LEGO firmware instead of Pybricks, which runs MicroPython too. You still write Pybricks code: the app sends a small helper, <code>spike_compat.py</code>, that makes it work on LEGO firmware.'},
       {title:'Read the top',
        text:'<code>from pybricks.hubs import PrimeHub</code> loads one tool; the other <code>import</code> lines load motors, sensors, settings and <code>wait</code>.',
        more:'If you use a name that isn\'t imported, the hub stops with <b>NameError</b>. The Pybricks documentation (docs.pybricks.com) says which module every tool is in.'},
@@ -1498,6 +1725,27 @@ const TutorialData = (() => {
       {title:'The other way',
        text:'On the home page, <b>⋮ → Convert to Python program</b> turns any block program into Python. Great for seeing how something you built with blocks is written.'},
       done('You can move between blocks and Python. That\'s a real programmer skill!')
+    ]},
+    {id:'py-lego-python', title:'Your Pybricks code on a LEGO hub', icon:'🟨', minutes:6, level:'Intermediate', start:PY_START, firmware:'lego',
+     summary:'Why the code still looks like Pybricks, what the helper does, and what\'s missing.',
+     steps:[
+      {title:'Pybricks code, LEGO hub',
+       text:'Your hub runs LEGO firmware, but you still write Pybricks Python. The editor, the help and the checks stay the same.',
+       more:'LEGO firmware has its own Python too (the SPIKE App\'s), with other names for everything. Writing Pybricks code means your program also runs on a Pybricks hub.'},
+      {title:'The helper',
+       text:'When you press ▶, the app changes the <code>from pybricks… import</code> lines to <code>from spike_compat import</code> and sends <code>spike_compat.py</code> into the slot with your program.',
+       more:'<code>spike_compat</code> does what Pybricks would, using LEGO\'s own modules. Your lines stay where they are, so an error points at the same line in the editor.'},
+      {title:'What\'s missing',
+       text:diffList(),
+       more:'The editor marks these names, and ▶ explains what to change before it uploads.'},
+      {title:'Try it',
+       text:'Add a beep and print the heading:' + pre('hub.speaker.beep()', 'print(hub.imu.heading())'),
+       check:() => P.has(/print\(.*hub\.imu\.heading\(\)/), hint:'Put <code>hub.imu.heading()</code> inside <code>print( )</code>.'},
+      tryIt('Run it and look at the Hub console.'),
+      {title:'Download for SPIKE App',
+       text:'On the home page, use <b>⋮ → Download for SPIKE App</b>. You get one <code>.py</code> with the helper inside, to paste into a new Python project in the SPIKE App.',
+       more:'Handy when a team member only has the SPIKE App, or to run the program from the SPIKE App\'s own slots.'},
+      done('Your Pybricks code runs on both firmwares.')
     ]}
   ]},
   {key:'py-paths', name:'Paths', icon:'🗺️', color:COL.paths, tutorials:[
@@ -1559,10 +1807,12 @@ const TutorialData = (() => {
        check:() => P.has(/\.signal_done\(/), hint:'Add <code>robot.signal_done()</code>.'},
       tryIt('Put the robot on its start spot (150, 150, facing right) and run.'),
       done('You used a real robotics library! Draw paths in a block program\'s <b>run path plan</b>, then use <b>⋮ → Convert to Python program</b> to see the <code>PATHS</code> and <code>SEQUENCE</code> it makes with the same library.')
-    ]}
+    ]},
+    tTune(true)
   ]},
+  {key:'py-competition', name:'Competition', icon:'🏆', color:COL.myblocks, tutorials:[tSlots(true), tChecklist(true)]},
   {key:'py-xbox', name:'Remote control', icon:'🎮', color:COL.xbox, tutorials:[
-    {id:'py-xbox', title:'Drive with an Xbox controller', icon:'🎮', minutes:8, level:'Intermediate',
+    {id:'py-xbox', title:'Drive with an Xbox controller', icon:'🎮', minutes:8, level:'Intermediate', firmware:'pybricks',
      start:pyStart('left_motor = Motor(Port.A, Direction.COUNTERCLOCKWISE)', 'right_motor = Motor(Port.B)'),
      summary:'Build a tank drive with the two joysticks.',
      steps:[

@@ -1,0 +1,1082 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LEGO firmware probe (Phase 0)</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:16px;max-width:1250px;color:#222}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin:18px 0 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+button{padding:4px 10px} input[type=number]{width:60px}
+textarea{width:100%;font:12px ui-monospace,monospace;box-sizing:border-box}
+pre{font:12px ui-monospace,monospace;background:#f6f6f6;border:1px solid #ddd;padding:6px;height:260px;overflow:auto;margin:0;white-space:pre-wrap}
+.warn{color:#b35c00} .new{background:#fff2a8} .err{color:#c00} .muted{color:#777}
+#grid{display:grid;grid-template-columns:repeat(5,22px);gap:3px}
+#grid div{width:22px;height:22px;border-radius:3px;background:#eee}
+table{border-collapse:collapse;font-size:12px} td,th{border:1px solid #ddd;padding:2px 6px;text-align:left}
+.note{background:#eef5ff;border:1px solid #cde;padding:8px;border-radius:4px}
+</style>
+</head>
+<body>
+<h1>LEGO firmware probe (Phase 0)</h1>
+<div class="muted">Throw-away tool for <code>spike-firmware-build-plan.md</code> Phase 0. Talks the LEGO SPIKE Prime BLE protocol (service FD02). Not part of the app.</div>
+<div id="selftest" class="muted"></div>
+
+<div class="note" style="margin-top:8px">
+<b>Selected-slot experiments</b> (do these first):
+<ol style="margin:4px 0">
+<li>Connect, then <i>Device notifications</i> at 100 ms. Press the hub's left/right buttons. Anything highlighted yellow in the <i>Message log</i> is a message we didn't ask for. The 5×5 display changes are logged too.</li>
+<li>For each slot 0–19: set it on the hub, then <i>Capture pattern as slot</i>. <i>Export patterns</i> puts them in the results. <i>Match current</i> tests decoding.</li>
+<li>Run the <i>File system dump</i> preset twice (in slot 19) with different slots selected on the hub first, and compare. Note whether starting a slot from the app changes the slot shown on the hub.</li>
+<li>Optional and at your own risk: <i>Probe undocumented ids</i> sends one-byte messages with ids LEGO doesn't document (firmware-update ids are never sent).</li>
+</ol>
+</div>
+
+<h2>Connection</h2>
+<div class="row">
+  <button id="bConnect">Connect</button>
+  <button id="bDisconnect">Disconnect</button>
+  <span id="state" class="muted">not connected</span>
+</div>
+<div class="row">
+  Packet bytes <input id="pktSize" type="number" value="20" style="width:60px" title="0 = use the hub's max packet size">
+  Chunk bytes <input id="chunkSize" type="number" value="0" style="width:60px" title="0 = use the hub's max chunk size">
+  <label><input id="verbose" type="checkbox" checked> log every message sent and received</label>
+  <label><input id="withResp" type="checkbox"> write with response</label>
+  <button id="bInfo">Retry InfoRequest</button>
+  <span class="muted">If uploads time out, keep packets at 20. Then try 0 (hub max), 180 or 244 and note which works.</span>
+</div>
+<div id="info" class="muted"></div>
+
+<div class="cols">
+<div>
+  <h2>Program</h2>
+  <div class="row">
+    Slot <input id="slot" type="number" min="0" max="19" value="19">
+    File <input id="fname" value="program.py" size="12">
+    <label><input id="clearFirst" type="checkbox" checked> clear slot first</label>
+  </div>
+  <div class="row">
+    Preset <select id="preset"></select>
+    Left <input id="portL" value="A" size="1"> Right <input id="portR" value="B" size="1">
+    Filler lines <input id="fillN" type="number" value="400" style="width:70px">
+    <button id="bLoad">Load preset</button>
+  </div>
+  <div id="presetNote" class="muted"></div>
+  <textarea id="code" rows="16" spellcheck="false"></textarea>
+  <div class="row">
+    <button id="bRun">Upload + run</button>
+    <button id="bUpload">Upload only</button>
+    <button id="bStart">Start slot</button>
+    <button id="bStop">Stop slot</button>
+    <button id="bClear">Clear slot</button>
+    <button id="bTwoFiles">Two-file test</button>
+    <button id="bFill">Fill all slots</button>
+  </div>
+  <div class="row">
+    Raw hex <input id="raw" size="24" placeholder="18">
+    <button id="bRaw">Send</button>
+    <button id="bProbe">Probe undocumented ids</button>
+  </div>
+</div>
+<div>
+  <h2>Device notifications</h2>
+  <div class="row">
+    Interval ms <input id="interval" type="number" value="100" style="width:70px">
+    <button id="bNotify">Start</button>
+    <button id="bNotifyOff">Stop</button>
+  </div>
+  <div class="row" style="align-items:flex-start;gap:16px">
+    <div id="grid"></div>
+    <div id="devs" style="font:12px ui-monospace,monospace;white-space:pre"></div>
+  </div>
+  <div class="row">
+    <button id="bCapture">Capture pattern as slot</button> <input id="capSlot" type="number" min="0" max="19" value="0">
+    <button id="bMatch">Match current</button>
+    <button id="bExport">Export patterns</button>
+    <span id="capInfo" class="muted"></span>
+  </div>
+</div>
+</div>
+
+<div class="cols">
+<div><h2>Hub console</h2><pre id="console"></pre></div>
+<div><h2>Message log</h2><pre id="log"></pre></div>
+</div>
+
+<h2>Results (paste these into the chat)</h2>
+<div class="row"><button id="bCopy">Copy results</button><button id="bClearRes">Clear</button></div>
+<textarea id="results" rows="12" spellcheck="false"></textarea>
+
+<script>
+'use strict';
+const SVC = '0000fd02-0000-1000-8000-00805f9b34fb';
+const RX = '0000fd02-0001-1000-8000-00805f9b34fb';
+const TX = '0000fd02-0002-1000-8000-00805f9b34fb';
+const $ = (id) => document.getElementById(id);
+const hx = (n) => n.toString(16).padStart(2, '0');
+const hex = (a) => Array.from(a, hx).join(' ');
+const u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255];
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+/* ---- COBS variant: port of LEGO examples/python/cobs.py ---- */
+const DELIM = 0x02, NO_DELIM = 0xFF, OFFSET = 2, MAX_BLOCK = 84, XOR = 3;
+function cobsEncode(data) {
+  const out = []; let ci = 0, block = 0;
+  const begin = () => { ci = out.length; out.push(NO_DELIM); block = 1; };
+  begin();
+  for (const b of data) {
+    if (b > DELIM) { out.push(b); block++; }
+    if (b <= DELIM || block > MAX_BLOCK) {
+      if (b <= DELIM) out[ci] = b * MAX_BLOCK + block + OFFSET;
+      begin();
+    }
+  }
+  out[ci] = block + OFFSET;
+  return out;
+}
+function cobsDecode(d) {
+  const out = [];
+  const un = (c) => {
+    if (c === 0xFF) return [null, MAX_BLOCK + 1];
+    let v = Math.floor((c - OFFSET) / MAX_BLOCK), bl = (c - OFFSET) % MAX_BLOCK;
+    if (bl === 0) { bl = MAX_BLOCK; v--; }
+    return [v, bl];
+  };
+  let [v, bl] = un(d[0]);
+  for (let i = 1; i < d.length; i++) {
+    bl--;
+    if (bl > 0) { out.push(d[i]); continue; }
+    if (v !== null) out.push(v);
+    [v, bl] = un(d[i]);
+  }
+  return new Uint8Array(out);
+}
+function pack(data) { const e = cobsEncode(data).map((x) => x ^ XOR); e.push(DELIM); return Uint8Array.from(e); }
+function unpack(frame) {
+  const s = frame[0] === 0x01 ? 1 : 0;   // unused high-priority prefix
+  return cobsDecode(frame.slice(s, frame.length - 1).map((x) => x ^ XOR));
+}
+
+/* ---- CRC32 (zlib), data zero-padded to 4 bytes: port of crc.py ---- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32raw(bytes, seed = 0) { let c = (seed ^ 0xFFFFFFFF) >>> 0; for (const b of bytes) c = CRC_T[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function crc32(bytes, seed = 0) {
+  const pad = (4 - bytes.length % 4) % 4;
+  if (!pad) return crc32raw(bytes, seed);
+  const p = new Uint8Array(bytes.length + pad); p.set(bytes); return crc32raw(p, seed);
+}
+
+function selfTest() {
+  const fails = [];
+  if (crc32raw(enc.encode('123456789')) !== 0xCBF43926) fails.push('crc32 check value');
+  const a = enc.encode('abcdefgh'), b = enc.encode('xyz');
+  const ab = new Uint8Array(11); ab.set(a); ab.set(b, 8);
+  if (crc32(ab) !== crc32(b, crc32(a))) fails.push('running crc');
+  for (let n = 0; n < 700; n++) {
+    const d = Uint8Array.from({length:n}, () => Math.random() < 0.3 ? (Math.random() * 3 | 0) : (Math.random() * 256 | 0));
+    const p = pack(d);
+    // after XOR 3 a frame may hold 0x00; only 0x01 (priority) and 0x02 (end) are reserved
+    for (let i = 0; i < p.length - 1; i++) if (p[i] === 1 || p[i] === 2) { fails.push('delimiter in frame, n=' + n); break; }
+    const u = unpack(p);
+    if (u.length !== d.length || u.some((x, i) => x !== d[i])) fails.push('round trip n=' + n);
+    if (fails.length >= 5) { fails.push('…'); break; }
+  }
+  const el = $('selftest');
+  el.textContent = fails.length ? 'Protocol self-test FAILED: ' + fails.join(', ') : 'Protocol self-test passed (COBS round trip 0–699 bytes, CRC32).';
+  el.className = fails.length ? 'err' : 'muted';
+  result('selftest ' + (fails.length ? 'FAILED ' + fails.join(', ') : 'ok'));
+}
+
+/* ---- log, console, results ---- */
+const t0 = performance.now();
+const stamp = () => ((performance.now() - t0) / 1000).toFixed(3).padStart(8);
+function addLine(pre, text, cls) {
+  const el = $(pre), s = document.createElement('span');
+  if (cls) s.className = cls;
+  s.textContent = text + '\n'; el.appendChild(s);
+  while (el.childNodes.length > 3000) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+const log = (t, cls) => addLine('log', stamp() + '  ' + t, cls);
+function result(t) { const r = $('results'); r.value += t + '\n'; r.scrollTop = r.scrollHeight; }
+
+/* ---- link ---- */
+let dev = null, rxc = null, txc = null, info = null, rbuf = new Uint8Array(0);
+const pending = new Map();
+let probeHits = null, startSent = 0, conLine = '';
+const conStats = {msgs:0, maxBytes:0};
+const tp = {first:0, last:0, seen:new Set()};
+
+// Packet size: the hub's maxPacket can be bigger than the browser's BLE MTU allows, so it is capped by the "Packet" box.
+function packetSize(frameLen) {
+  const cap = parseInt($('pktSize').value, 10) || 0;
+  const hubMax = info ? info.maxPacket : frameLen;
+  return cap > 0 ? Math.min(cap, hubMax) : hubMax;
+}
+function chunkSize() {
+  const cap = parseInt($('chunkSize').value, 10) || 0;
+  return cap > 0 ? Math.min(cap, info.maxChunk) : info.maxChunk;
+}
+async function send(bytes) {
+  const f = pack(bytes), n = packetSize(f.length);
+  if ($('verbose').checked) log('→ 0x' + hx(bytes[0]) + ' ' + bytes.length + ' bytes, frame ' + f.length + ' in ' + Math.ceil(f.length / n) + ' packet(s) of ≤' + n, 'muted');
+  const withResp = $('withResp').checked;
+  for (let i = 0; i < f.length; i += n) {
+    const p = f.subarray(i, i + n);
+    if (withResp) await rxc.writeValueWithResponse(p); else await rxc.writeValueWithoutResponse(p);
+  }
+}
+// Device notifications arrive many times a second; once they're on, long packets are left out of the raw log.
+let devNotifyOn = false;
+const notifyQuiet = (v) => devNotifyOn && v.length > 30;
+function request(bytes, respId, ms = 5000) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { pending.delete(respId); rej(new Error('timeout: no 0x' + hx(respId) + ' reply to 0x' + hx(bytes[0]) + ' (' + bytes.length + ' bytes)')); }, ms);
+    pending.set(respId, (m) => { clearTimeout(t); res(m); });
+    send(bytes).catch((e) => { clearTimeout(t); pending.delete(respId); rej(e); });
+  });
+}
+async function ok(bytes, respId, what) {
+  let m;
+  try { m = await request(bytes, respId); } catch (e) { throw new Error(what + ': ' + e.message); }
+  if (m[1] !== 0) throw new Error(what + ' failed (status ' + m[1] + ')');
+  return m;
+}
+
+function onNotify(e) {
+  const dv = e.target.value, v = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+  if ($('verbose').checked && !notifyQuiet(v)) log('rx raw ' + v.length + ' bytes: ' + hex(v.subarray(0, 40)) + (v.length > 40 ? ' …' : ''), 'muted');
+  const b = new Uint8Array(rbuf.length + v.length); b.set(rbuf); b.set(v, rbuf.length); rbuf = b;
+  let i;
+  while ((i = rbuf.indexOf(DELIM)) >= 0) {
+    const fr = rbuf.slice(0, i + 1); rbuf = rbuf.slice(i + 1);
+    if (fr.length < 2) continue;
+    try { onMessage(unpack(fr)); } catch (err) { log('bad frame ' + hex(fr) + ' ' + err, 'err'); }
+  }
+}
+
+const NAMES = {0x01:'InfoResponse', 0x0D:'StartFileUploadResponse', 0x11:'TransferChunkResponse', 0x17:'SetHubNameResponse',
+  0x19:'GetHubNameResponse', 0x1B:'DeviceUuidResponse', 0x1F:'ProgramFlowResponse', 0x20:'ProgramFlowNotification',
+  0x29:'DeviceNotificationResponse', 0x32:'TunnelMessage', 0x47:'ClearSlotResponse'};
+
+function onMessage(m) {
+  const id = m[0];
+  if (id === 0x3C) return onDevice(m);
+  if (id === 0x21) return onConsole(m);
+  if (probeHits && id !== 0x20) probeHits.push(hex(m));
+  const fn = pending.get(id);
+  const name = NAMES[id] || 'UNKNOWN';
+  let cls = '';
+  if (!fn && id !== 0x20) cls = 'new';                    // nobody asked for it
+  if (id === 0x20 && m.length !== 2) cls = 'new';         // extra bytes in ProgramFlowNotification
+  if (id === 0x20) {
+    const extra = startSent && m[1] === 0 ? '  (' + Math.round(performance.now() - startSent) + ' ms after start request)' : '';
+    log('← ' + name + ' action=' + m[1] + (m[1] ? ' (stopped)' : ' (started)') + '  [' + hex(m) + ']' + extra, cls);
+    result('flow ' + (m[1] ? 'stopped' : 'started') + ' raw=' + hex(m) + extra);
+  } else {
+    log('← ' + name + ' 0x' + hx(id) + '  [' + hex(m) + ']', cls);
+    if (cls) result('UNSOLICITED 0x' + hx(id) + ' ' + hex(m));
+  }
+  if (fn) { pending.delete(id); fn(m); }
+}
+
+function onConsole(m) {
+  let end = m.length; while (end > 1 && m[end - 1] === 0) end--;
+  conStats.msgs++; conStats.maxBytes = Math.max(conStats.maxBytes, end - 1);
+  conLine += dec.decode(m.subarray(1, end), {stream:true});
+  let i;
+  while ((i = conLine.indexOf('\n')) >= 0) { consoleLine(conLine.slice(0, i).replace(/\r$/, '')); conLine = conLine.slice(i + 1); }
+}
+function consoleLine(s) {
+  addLine('console', s, /Traceback|Error/.test(s) ? 'err' : '');
+  const ll = s.match(/^L(\d+):/);
+  if (ll) result('longline ' + ll[1] + ': got ' + s.length + ' chars ' + (s.length === +ll[1] && s.endsWith(':END') ? 'ok' : 'CUT'));
+  if (s.startsWith('TP ')) {
+    const now = performance.now();
+    if (!tp.first) tp.first = now;
+    tp.last = now; tp.seen.add(parseInt(s.split(' ')[1], 10));
+  } else if (s.startsWith('RESULT')) {
+    result(s.slice(7));
+    const mm = s.match(/^RESULT console hub-side N (\d+) ms (\d+)/);
+    if (mm) {
+      const n = +mm[1], got = tp.seen.size, ms = tp.last - tp.first;
+      result('console page-side received ' + got + '/' + n + ' lines, missing ' + (n - got) + ', ' + Math.round(ms) + ' ms, ' +
+        (ms > 0 ? Math.round((got - 1) * 1000 / ms) : '?') + ' lines/s, ' + conStats.msgs + ' notifications, largest ' + conStats.maxBytes + ' bytes');
+    }
+  } else if (/Traceback|line \d+/.test(s)) {
+    result('console: ' + s);
+  }
+}
+
+/* ---- device notifications ---- */
+const dstate = {battery:null, imu:null, devs:{}};
+let matrix = null, matrixKey = '';
+const captures = {};
+const PORTS = 'ABCDEF';
+function onDevice(m) {
+  const dv = new DataView(m.buffer, m.byteOffset, m.byteLength);
+  const end = Math.min(m.length, 3 + dv.getUint16(1, true));
+  let o = 3;
+  while (o < end) {
+    const t = m[o], p = PORTS[m[o + 1]] || m[o + 1];
+    if (t === 0x00) { dstate.battery = m[o + 1]; o += 2; }
+    else if (t === 0x01) {
+      const g = (k) => dv.getInt16(o + 3 + 2 * k, true);
+      dstate.imu = {up:m[o + 1], yawFace:m[o + 2], yaw:g(0), pitch:g(1), roll:g(2), acc:[g(3), g(4), g(5)], gyro:[g(6), g(7), g(8)]};
+      o += 21;
+    }
+    else if (t === 0x02) { onMatrix(Array.from(m.subarray(o + 1, o + 26))); o += 26; }
+    else if (t === 0x0A) { dstate.devs[p] = 'motor type ' + m[o + 2] + ' abs ' + dv.getInt16(o + 3, true) + ' power ' + dv.getInt16(o + 5, true) + ' speed ' + dv.getInt8(o + 7) + ' pos ' + dv.getInt32(o + 8, true); o += 12; }
+    else if (t === 0x0B) { dstate.devs[p] = 'force ' + m[o + 2] + ' pressed ' + m[o + 3]; o += 4; }
+    else if (t === 0x0C) { dstate.devs[p] = 'color ' + dv.getInt8(o + 2) + ' rgb ' + dv.getUint16(o + 3, true) + ',' + dv.getUint16(o + 5, true) + ',' + dv.getUint16(o + 7, true); o += 9; }
+    else if (t === 0x0D) { dstate.devs[p] = 'distance ' + dv.getInt16(o + 2, true) + ' mm'; o += 4; }
+    else if (t === 0x0E) { dstate.devs[p] = '3x3 ' + hex(m.subarray(o + 2, o + 11)); o += 11; }
+    else { log('unknown device message 0x' + hx(t) + ': ' + hex(m.subarray(o, end)), 'new'); result('UNKNOWN device msg ' + hex(m.subarray(o, end))); break; }
+  }
+  const i = dstate.imu, lines = ['battery ' + dstate.battery + ' %'];
+  if (i) lines.push('up face ' + i.up + '  yaw face ' + i.yawFace, 'yaw ' + i.yaw + '  pitch ' + i.pitch + '  roll ' + i.roll, 'acc ' + i.acc.join(' '), 'gyro ' + i.gyro.join(' '));
+  for (const k of Object.keys(dstate.devs).sort()) lines.push(k + ': ' + dstate.devs[k]);
+  $('devs').textContent = lines.join('\n');
+}
+const art = (px) => [0, 1, 2, 3, 4].map((r) => px.slice(r * 5, r * 5 + 5).map((v) => v ? '#' : '.').join('')).join(' ');
+function onMatrix(px) {
+  const key = px.join(',');
+  if (key === matrixKey) return;
+  matrixKey = key; matrix = px;
+  const g = $('grid'); g.innerHTML = '';
+  for (const v of px) { const d = document.createElement('div'); d.style.background = v ? 'rgba(255,140,0,' + (0.25 + v / 133) + ')' : '#eee'; g.appendChild(d); }
+  log('5x5 ' + art(px) + '   values ' + px.join(','));
+}
+function matchSlot(px) {
+  const k = px.map((v) => v ? 1 : 0).join('');
+  return Object.keys(captures).filter((s) => captures[s].map((v) => v ? 1 : 0).join('') === k);
+}
+
+/* ---- actions ---- */
+function setState(t) { $('state').textContent = t; }
+function curSlot() { return Math.max(0, Math.min(19, parseInt($('slot').value, 10) || 0)); }
+
+async function connect() {
+  if (!navigator.bluetooth) throw new Error('Web Bluetooth is not available. Use Chrome or Edge on http://localhost or https.');
+  setState('choosing hub…');
+  dev = await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+  log('chosen: "' + (dev.name || '') + '" id ' + dev.id);
+  dev.addEventListener('gattserverdisconnected', () => {
+    setState('disconnected'); log('disconnected (browser lost the GATT link)', 'warn');
+    for (const fn of pending.values()) fn(Uint8Array.of(0, 255));
+    pending.clear();
+  });
+  let srv = null;
+  for (let attempt = 1; attempt <= 2 && !srv; attempt++) {
+    try {
+      setState('connecting (attempt ' + attempt + ')…');
+      srv = await dev.gatt.connect();
+      log('step 1/4 GATT connected (attempt ' + attempt + ')');
+      await new Promise((r) => setTimeout(r, 300));
+      if (!dev.gatt.connected) { log('link dropped right after connect', 'warn'); srv = null; }
+    } catch (e) { log('connect attempt ' + attempt + ' failed: ' + e.message, 'warn'); srv = null; }
+  }
+  if (!srv) throw new Error('could not keep a GATT connection');
+  const s = await srv.getPrimaryService(SVC);
+  log('step 2/4 found service FD02');
+  rxc = await s.getCharacteristic(RX); txc = await s.getCharacteristic(TX);
+  const props = (c) => ['broadcast', 'read', 'writeWithoutResponse', 'write', 'notify', 'indicate', 'authenticatedSignedWrites', 'reliableWrite']
+    .filter((k) => c.properties[k]).join(',') || 'none';
+  log('step 3/4 RX …0001 props: ' + props(rxc) + ' · TX …0002 props: ' + props(txc));
+  try {
+    const all = await s.getCharacteristics();
+    log('service FD02 has ' + all.length + ' characteristic(s): ' + all.map((c) => c.uuid.slice(0, 13) + ' [' + props(c) + ']').join('  '));
+  } catch (e) { log('getCharacteristics: ' + e.message, 'warn'); }
+  txc.addEventListener('characteristicvaluechanged', onNotify);
+  await txc.startNotifications();
+  log('step 4/4 notifications on, sending InfoRequest');
+  info = null; rbuf = new Uint8Array(0);
+  await getInfo();
+}
+
+// InfoRequest with retries. Attempt 3 switches to write-with-response in case the
+// platform drops write-without-response packets.
+async function getInfo() {
+  let r = null;
+  for (let attempt = 1; attempt <= 3 && !r; attempt++) {
+    if (attempt === 3 && !$('withResp').checked) { $('withResp').checked = true; log('trying write-with-response', 'warn'); }
+    setState('waiting for InfoResponse (attempt ' + attempt + ')…');
+    try { r = await request([0x00], 0x01, 2000); }
+    catch (e) { log('InfoRequest attempt ' + attempt + ': ' + e.message, 'warn'); }
+    if (r && r.length < 17) { log('short InfoResponse: ' + hex(r), 'err'); r = null; }
+  }
+  if (!r) {
+    setState('connected, but the hub did not answer InfoRequest');
+    throw new Error('no InfoResponse. See the "rx raw" lines in the log: none means nothing came back from the hub');
+  }
+  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  info = {rpc:r[1] + '.' + r[2] + '.' + v.getUint16(3, true), fw:r[5] + '.' + r[6] + '.' + v.getUint16(7, true),
+    maxPacket:v.getUint16(9, true), maxMessage:v.getUint16(11, true), maxChunk:v.getUint16(13, true), product:v.getUint16(15, true)};
+  const extra = r.length > 17 ? ' EXTRA BYTES: ' + hex(r.subarray(17)) : '';
+  result('info rpc ' + info.rpc + ' fw ' + info.fw + ' maxPacket ' + info.maxPacket + ' maxMessage ' + info.maxMessage +
+    ' maxChunk ' + info.maxChunk + ' product ' + info.product + ' (InfoResponse ' + r.length + ' bytes)' + extra);
+  let name = '?', uuid = '?';
+  try { const n = await request([0x18], 0x19); let e = n.indexOf(0, 1); if (e < 0) e = n.length; name = dec.decode(n.subarray(1, e)); } catch (e) { name = 'error ' + e.message; }
+  try { const u = await request([0x1A], 0x1B); uuid = hex(u.subarray(1)); } catch (e) { uuid = 'error ' + e.message; }
+  result('hub name "' + name + '" (BLE name "' + (dev.name || '') + '") uuid ' + uuid);
+  $('info').textContent = 'Firmware ' + info.fw + ' · RPC ' + info.rpc + ' · packet ' + info.maxPacket + ' · message ' + info.maxMessage + ' · chunk ' + info.maxChunk + ' · product ' + info.product + ' · ' + name;
+  setState('connected');
+}
+
+async function clearSlot(slot) {
+  const m = await request([0x46, slot], 0x47);
+  log('clear slot ' + slot + ': status ' + m[1] + (m[1] ? ' (often just means the slot was empty)' : ''));
+}
+async function upload(slot, name, text) {
+  const bytes = enc.encode(text), nb = enc.encode(name);
+  if (nb.length > 31) throw new Error('file name too long');
+  const start = performance.now();
+  await ok([0x0C, ...nb, 0, slot, ...u32(crc32(bytes))], 0x0D, 'StartFileUpload');
+  let run = 0; const cs = chunkSize();
+  if (cs % 4) log('chunk size ' + cs + ' is not a multiple of 4, so the running CRC will not match the file CRC', 'warn');
+  for (let i = 0; i < bytes.length; i += cs) {
+    const ch = bytes.subarray(i, i + cs);
+    run = crc32(ch, run);
+    await ok([0x10, ...u32(run), ch.length & 255, ch.length >> 8, ...ch], 0x11, 'TransferChunk at ' + i);
+  }
+  const ms = Math.round(performance.now() - start);
+  log('uploaded ' + name + ' to slot ' + slot + ': ' + bytes.length + ' bytes in ' + ms + ' ms');
+  result('upload ' + name + ' slot ' + slot + ': ' + bytes.length + ' bytes, ' + Math.ceil(bytes.length / cs) + ' chunks of ' + cs + ', packets ≤' + packetSize(Infinity) + ', ' + ms + ' ms');
+}
+async function startSlot(slot) {
+  tp.first = 0; tp.seen.clear(); conStats.msgs = 0; conStats.maxBytes = 0;
+  startSent = performance.now();
+  const m = await request([0x1E, 0, slot], 0x1F);
+  log('start slot ' + slot + ': status ' + m[1] + ' (' + Math.round(performance.now() - startSent) + ' ms)');
+}
+async function stopSlot(slot) {
+  const m = await request([0x1E, 1, slot], 0x1F);
+  log('stop slot ' + slot + ': status ' + m[1]);
+}
+async function notify(ms) {
+  const m = await request([0x28, ms & 255, ms >> 8], 0x29);
+  devNotifyOn = !!ms && m[1] === 0;
+  log('device notifications ' + (ms ? 'every ' + ms + ' ms' : 'off') + ': status ' + m[1]);
+}
+
+const HELPER = 'VALUE = 42\n\ndef hello():\n    return "helper ok"\n';
+async function twoFiles() {
+  const slot = curSlot();
+  if ($('clearFirst').checked) await clearSlot(slot);
+  await upload(slot, 'helper.py', HELPER);
+  await upload(slot, 'program.py', PRESETS.twofile.code());
+  await startSlot(slot);
+}
+
+const FIRMWARE_IDS = new Set([0x0A, 0x14]);   // StartFirmwareUpload, BeginFirmwareUpdate: never sent
+async function sendRaw() {
+  const bytes = $('raw').value.trim().split(/[\s,]+/).filter(Boolean).map((x) => parseInt(x, 16));
+  if (!bytes.length || bytes.some((b) => isNaN(b) || b < 0 || b > 255)) throw new Error('hex bytes, e.g. "18" or "1e 00 13"');
+  if (FIRMWARE_IDS.has(bytes[0])) throw new Error('firmware-update messages are blocked in this tool');
+  log('→ raw ' + hex(bytes));
+  await send(bytes);
+}
+async function probe() {
+  if (!confirm('This sends one-byte messages with ids LEGO does not document, to look for a "selected slot" message.\n\n' +
+    'Firmware-update ids are never sent, but an unknown message could still do something unexpected (for example reboot the hub).\n\nContinue?')) return;
+  // 0x52 dropped the connection on the first hardware run (29 Dec), so it is skipped
+  const known = new Set([0x00, 0x0A, 0x0C, 0x10, 0x14, 0x16, 0x18, 0x1A, 0x1E, 0x28, 0x32, 0x46, 0x52]);
+  const hits = [];
+  for (let id = 0x02; id <= 0x60; id++) {
+    if (known.has(id) || id & 1) continue;      // documented requests use even ids, responses odd
+    probeHits = [];
+    log('→ probe 0x' + hx(id));
+    await send([id]);
+    await new Promise((r) => setTimeout(r, 400));
+    if (probeHits.length) hits.push('0x' + hx(id) + ' → ' + probeHits.join(' | '));
+    if (!dev.gatt.connected) { hits.push('disconnected after 0x' + hx(id)); break; }
+  }
+  probeHits = null;
+  result('probe: ' + (hits.length ? hits.join('; ') : 'no replies to any undocumented id'));
+}
+
+/* ---- presets (LEGO Hub OS 3 Python) ---- */
+const L = () => 'port.' + ($('portL').value.trim().toUpperCase() || 'A');
+const R = () => 'port.' + ($('portR').value.trim().toUpperCase() || 'B');
+// Fills in the line numbers of the marked lines, so the results say which line the traceback should name.
+function markLines(code) {
+  const lines = code.split('\n');
+  const at = (tag) => lines.findIndex((l) => l.includes('# ' + tag)) + 1;
+  return code.replace('__CAUGHT_LINE__', at('CAUGHT ERROR LINE')).replace('__UNCAUGHT_LINE__', at('UNCAUGHT ERROR LINE'));
+}
+const PRESETS = {
+  all: {label:'ALL-IN-ONE: every measurement in one run (MOTORS MOVE, then pick the robot up)',
+    note:'Robot on a stand, Left/Right set to the drive ports. Takes about 1½ minutes. It beeps before each part you do by hand: the IMU part (pick the robot up and follow the PHASE lines) and the end (press the center button). For the other endings, change END at the top, set SKIP_SUITE = True, and run again.',
+    code:() => markLines(`# Phase 0 all-in-one test.
+# END picks how the program finishes (only one per run, because each one ends it):
+#   "center" = press the hub's center button during a time.sleep (when it beeps)
+#   "busy"   = press the center button during a busy loop
+#   "app"    = press "Stop slot" in the page during a time.sleep
+#   "exit"   = raise SystemExit
+#   "error"  = an uncaught error
+END = "center"
+SKIP_SUITE = False   # True = only run the END test
+
+import sys, time, gc
+from hub import port, sound, motion_sensor
+import motor, motor_pair, runloop
+
+LEFT = ${L()}
+RIGHT = ${R()}
+
+
+def beep(f=880, ms=150):
+    try:
+        runloop.run(sound.beep(f, ms, 100))
+    except Exception as e:
+        print("RESULT beep error", e)
+
+
+def run(name, fn):
+    print("SECTION", name)
+    try:
+        fn()
+    except Exception as e:
+        print("RESULT", name, "FAILED", repr(e))
+        sys.print_exception(e)
+    try:
+        motor_pair.stop(motor_pair.PAIR_1)
+    except Exception:
+        pass
+
+
+def t_api():
+    print("RESULT impl", sys.implementation, sys.version)
+    print("RESULT path", sys.path, "name", __name__)
+    def show(label, m):
+        try:
+            print("RESULT dir", label, " ".join(dir(m)))
+        except Exception as e:
+            print("RESULT dir", label, "error", e)
+    for name in ("hub", "motor", "motor_pair", "runloop", "color_sensor", "distance_sensor", "force_sensor",
+                 "color", "device", "orientation", "app", "math", "random", "time", "gc", "os", "micropython", "umath", "urandom"):
+        try:
+            show(name, __import__(name))
+        except Exception as e:
+            print("RESULT dir", name, "missing", e)
+    import hub
+    for name in ("light_matrix", "motion_sensor", "sound", "button", "light", "port"):
+        show("hub." + name, getattr(hub, name, None))
+
+
+def t_mem():
+    gc.collect()
+    print("RESULT mem start free", gc.mem_free(), "alloc", gc.mem_alloc())
+    blocks = []
+    try:
+        while True:
+            blocks.append(bytearray(1024))
+    except MemoryError:
+        pass
+    n = len(blocks)
+    blocks = None
+    gc.collect()
+    print("RESULT mem could allocate KB", n, "free after", gc.mem_free())
+
+
+def t_console():
+    n = 300
+    t0 = time.ticks_ms()
+    for i in range(n):
+        print("TP", i, "abcdefghijklmnopqrstuvwxyz0123456789")
+    t = time.ticks_diff(time.ticks_ms(), t0)
+    time.sleep_ms(500)
+    print("RESULT console hub-side N", n, "ms", t)
+    print("RESULT long line", "x" * 300, "end")
+
+
+def t_error_format():
+    print("RESULT caught error: the traceback below should name line __CAUGHT_LINE__")
+    try:
+        x = 0
+        y = 1 / x  # CAUGHT ERROR LINE
+    except Exception as e:
+        sys.print_exception(e)
+
+
+def t_sound():
+    beep(440, 300)
+    try:
+        sound.volume(10)
+        print("RESULT sound.volume(10) ok (the next beep should be quieter)")
+    except Exception as e:
+        print("RESULT sound.volume error", e)
+    runloop.run(sound.beep(440, 300, 100))
+    r = sound.beep(660, 300)
+    print("RESULT beep without await returned", r)
+    time.sleep_ms(600)
+    try:
+        sound.volume(100)
+    except Exception:
+        pass
+
+
+def t_await():
+    motor.reset_relative_position(LEFT, 0)
+    r = motor.run_for_degrees(LEFT, 720, 360)
+    print("RESULT run_for_degrees without await returned", r)
+    time.sleep_ms(3000)
+    print("RESULT position 3 s later (720 means it ran)", motor.relative_position(LEFT))
+    t0 = time.ticks_ms()
+    runloop.run(motor.run_for_degrees(LEFT, 360, 360))
+    print("RESULT runloop.run #1 took ms", time.ticks_diff(time.ticks_ms(), t0))
+    t0 = time.ticks_ms()
+    runloop.run(motor.run_for_degrees(LEFT, -360, 360))
+    print("RESULT runloop.run #2 took ms", time.ticks_diff(time.ticks_ms(), t0))
+    print("RESULT position after both", motor.relative_position(LEFT))
+
+
+def t_pair():
+    motor.reset_relative_position(LEFT, 0)
+    motor.reset_relative_position(RIGHT, 0)
+    motor_pair.pair(motor_pair.PAIR_1, LEFT, RIGHT)
+    print("Watch the wheels: is this FORWARD?")
+    beep(880, 100)
+    motor_pair.move_tank(motor_pair.PAIR_1, 200, 200)
+    time.sleep_ms(1500)
+    motor_pair.stop(motor_pair.PAIR_1)
+    time.sleep_ms(300)
+    print("RESULT move_tank(200, 200) left", motor.relative_position(LEFT), "right", motor.relative_position(RIGHT))
+    motor.reset_relative_position(LEFT, 0)
+    motor.reset_relative_position(RIGHT, 0)
+    motor_pair.move(motor_pair.PAIR_1, 0, velocity=200)
+    time.sleep_ms(1500)
+    motor_pair.stop(motor_pair.PAIR_1)
+    time.sleep_ms(300)
+    print("RESULT move(steer 0, 200) left", motor.relative_position(LEFT), "right", motor.relative_position(RIGHT))
+    motor.reset_relative_position(LEFT, 0)
+    motor.run(LEFT, 200)
+    time.sleep_ms(1000)
+    motor.stop(LEFT)
+    time.sleep_ms(300)
+    print("RESULT motor.run(LEFT, 200) alone", motor.relative_position(LEFT))
+
+
+def t_loop():
+    motor_pair.unpair(motor_pair.PAIR_1)   # pairing again without unpair raises "PORTA is assigned to PAIR_1"
+    motor_pair.pair(motor_pair.PAIR_1, LEFT, RIGHT)
+    def measure(n, log):
+        lo = 10 ** 9
+        hi = 0
+        t0 = time.ticks_us()
+        last = t0
+        for i in range(n):
+            motor_pair.move_tank(motor_pair.PAIR_1, 100, 100)
+            motion_sensor.tilt_angles()
+            if log:
+                print("@@L", i)
+            now = time.ticks_us()
+            d = time.ticks_diff(now, last)
+            last = now
+            lo = min(lo, d)
+            hi = max(hi, d)
+        return time.ticks_diff(last, t0) // n, lo, hi
+    a = measure(500, False)
+    b = measure(200, True)
+    motor_pair.stop(motor_pair.PAIR_1)
+    print("RESULT loop no print: avg/min/max us", a)
+    print("RESULT loop with @@L print: avg/min/max us", b)
+
+
+def t_imu():
+    print("PICK UP THE ROBOT: hold it flat, hub screen up. Starting in 5 s.")
+    for i in range(5, 0, -1):
+        print("...", i)
+        beep(660, 80)
+        time.sleep_ms(900)
+    motion_sensor.reset_yaw(0)
+    time.sleep_ms(200)
+    print("RESULT imu start tilt_angles", motion_sensor.tilt_angles(), "up_face", motion_sensor.up_face())
+    phases = ("turn it LEFT (counter-clockwise seen from above) about 90 degrees",
+              "put it back flat, then tilt the LEFT side down",
+              "put it back flat, then tilt the USB-port side down")
+    for ph in range(3):
+        print("PHASE", ph, phases[ph])
+        beep(1000, 200)
+        for k in range(20):
+            if k % 4 == 0:
+                print("IMU", ph, k * 250, "ms", motion_sensor.tilt_angles())
+            time.sleep_ms(250)
+        print("RESULT imu end of phase", ph, "(" + phases[ph] + ") tilt_angles", motion_sensor.tilt_angles(),
+              "acceleration", motion_sensor.acceleration())
+    beep(500, 300)
+    print("Put the robot back down.")
+
+
+if not SKIP_SUITE:
+    t_start = time.ticks_ms()
+    for name, fn in (("api", t_api), ("mem", t_mem), ("console", t_console), ("error format", t_error_format),
+                     ("sound", t_sound), ("await", t_await), ("pair", t_pair), ("loop", t_loop), ("imu", t_imu)):
+        run(name, fn)
+    print("RESULT suite done in s", time.ticks_diff(time.ticks_ms(), t_start) // 1000)
+
+print("SECTION end", END)
+if END == "center" or END == "app":
+    print("PHASE end: press " + ("the CENTER button" if END == "center" else "Stop slot in the page") + " now (15 s). If it works, nothing more prints.")
+    beep(1200, 400)
+    time.sleep(15)
+    print("RESULT NOT stopped during time.sleep (END=" + END + ")")
+elif END == "busy":
+    print("PHASE end: press the CENTER button now (15 s busy loop). If it works, nothing more prints.")
+    beep(1200, 400)
+    t0 = time.ticks_ms()
+    while time.ticks_diff(time.ticks_ms(), t0) < 15000:
+        pass
+    print("RESULT NOT stopped during busy loop")
+elif END == "exit":
+    print("RESULT before SystemExit (nothing after this should print)")
+    raise SystemExit
+elif END == "error":
+    print("RESULT uncaught error next: the traceback should name line __UNCAUGHT_LINE__")
+    x = 0
+    y = 1 / x  # UNCAUGHT ERROR LINE
+print("RESULT end of program reached (END=" + END + ")")
+`)},
+  extras: {label:'Buttons, battery, duty cycle, IMU yaw (15 s, by hand)',
+    note:'For 15 s: press LEFT, RIGHT and the Bluetooth button once each (not the center button), and turn the hub LEFT ~90° (counter-clockwise seen from above) and hold it there. Hold the hub flat, screen up.',
+    code:() => `import time, hub, motor
+from hub import button, motion_sensor, port
+
+print("RESULT battery_voltage", hub.battery_voltage(), "battery_current", hub.battery_current(),
+      "battery_temperature", hub.battery_temperature(), "temperature", hub.temperature())
+for p in ("A", "B", "C", "D", "E", "F"):
+    try:
+        print("RESULT motor", p, "get_duty_cycle", motor.get_duty_cycle(getattr(port, p)))
+    except Exception as e:
+        print("RESULT motor", p, "get_duty_cycle error", e)
+motion_sensor.reset_yaw(0)
+print("PHASE press LEFT, RIGHT, Bluetooth once each, and turn the hub LEFT about 90 degrees and hold")
+names = ("LEFT", "RIGHT", "CONNECT", "POWER")
+seen = {}
+t0 = time.ticks_ms()
+last = -1
+while time.ticks_diff(time.ticks_ms(), t0) < 15000:
+    for n in names:
+        try:
+            if button.pressed(getattr(button, n)) and n not in seen:
+                seen[n] = time.ticks_diff(time.ticks_ms(), t0)
+                print("RESULT button", n, "pressed at ms", seen[n])
+        except Exception as e:
+            if n not in seen:
+                seen[n] = -1
+                print("RESULT button", n, "error", e)
+    s = time.ticks_diff(time.ticks_ms(), t0) // 1000
+    if s != last:
+        last = s
+        print("RESULT yaw at", s, "s", motion_sensor.tilt_angles()[0])
+    time.sleep_ms(20)
+print("RESULT buttons seen", seen)
+`},
+  longlines: {label:'Long console lines (which lengths arrive whole)',
+    note:'Prints lines of 100–600 characters, slowly. The Results box says "ok" or "CUT" for each length.',
+    code:() => `import time
+for n in (100, 200, 240, 250, 254, 255, 256, 257, 260, 300, 400, 500, 600):
+    head = "L" + str(n) + ":"
+    print(head + "y" * (n - len(head) - 4) + ":END")
+    time.sleep_ms(300)
+print()
+print("RESULT longlines done")
+`},
+  hello: {label:'Hello (console + start/stop events)', code:() => `print("RESULT hello ok")
+`},
+  dir: {label:'API dump (dir of every module)', note:'Shows what Hub OS provides, including anything undocumented.', code:() => `import sys
+print("RESULT impl", sys.implementation, sys.version)
+print("RESULT path", sys.path, "name", __name__)
+
+def show(label, m):
+    try:
+        print("RESULT dir", label, " ".join(dir(m)))
+    except Exception as e:
+        print("RESULT dir", label, "error", e)
+
+for name in ("hub", "motor", "motor_pair", "runloop", "color_sensor", "distance_sensor", "force_sensor",
+             "color", "device", "orientation", "app", "math", "random", "time", "gc", "os", "micropython", "umath", "urandom"):
+    try:
+        show(name, __import__(name))
+    except Exception as e:
+        print("RESULT dir", name, "missing", e)
+
+import hub
+for name in ("light_matrix", "motion_sensor", "sound", "button", "light", "port"):
+    show("hub." + name, getattr(hub, name, None))
+`},
+  fs: {label:'File system dump (look for the selected slot)', note:'Read-only. Run it twice from slot 19 with a different slot chosen on the hub before each run, and compare.', code:() => `import os
+
+small = []
+
+def walk(p, depth):
+    try:
+        names = os.listdir(p)
+    except Exception as e:
+        print("RESULT fs", p, "error", e)
+        return
+    for n in names:
+        q = p.rstrip("/") + "/" + n
+        try:
+            st = os.stat(q)
+        except Exception as e:
+            print("RESULT fs", q, "stat error", e)
+            continue
+        isdir = st[0] & 0x4000
+        print("RESULT fs", q, "dir" if isdir else st[6])
+        if isdir and depth < 4:
+            walk(q, depth + 1)
+        elif not isdir and st[6] < 600 and not q.endswith(".py") and not q.endswith(".mpy"):
+            small.append(q)
+
+print("RESULT cwd", os.getcwd())
+walk("/", 0)
+for q in small:
+    try:
+        with open(q, "rb") as f:
+            print("RESULT file", q, f.read())
+    except Exception as e:
+        print("RESULT file", q, "error", e)
+`},
+  mem: {label:'Memory: free heap and largest allocation', code:() => `import gc
+gc.collect()
+print("RESULT mem start free", gc.mem_free(), "alloc", gc.mem_alloc())
+blocks = []
+try:
+    while True:
+        blocks.append(bytearray(1024))
+except MemoryError:
+    pass
+n = len(blocks)
+blocks = None
+gc.collect()
+print("RESULT mem could allocate KB", n, "free after", gc.mem_free())
+`},
+  filler: {label:'Memory: program with N filler lines', note:'Raise "Filler lines" until it fails to compile. Watch the start time in the log (compile time on the hub).', code:() => {
+    const n = Math.max(2, parseInt($('fillN').value, 10) || 400), out = ['import gc'];
+    for (let i = 0; i < n / 2; i++) out.push('def f' + i + '(a, b):', '    return a * ' + i + ' + b');
+    out.push('gc.collect()', 'print("RESULT filler lines", ' + n + ', "free", gc.mem_free(), "alloc", gc.mem_alloc())');
+    return out.join('\n') + '\n';
+  }},
+  loop: {label:'Loop period: move_tank + tilt_angles (MOTORS MOVE)', note:'Put the robot on a stand. Set the left/right ports above.', code:() => `import time, motor_pair
+from hub import port, motion_sensor
+
+motor_pair.pair(motor_pair.PAIR_1, ${L()}, ${R()})
+
+def measure(n, log):
+    lo = 10 ** 9
+    hi = 0
+    t0 = time.ticks_us()
+    last = t0
+    for i in range(n):
+        motor_pair.move_tank(motor_pair.PAIR_1, 100, 100)
+        motion_sensor.tilt_angles()
+        if log:
+            print("@@L", i)
+        now = time.ticks_us()
+        d = time.ticks_diff(now, last)
+        last = now
+        lo = min(lo, d)
+        hi = max(hi, d)
+    return time.ticks_diff(last, t0) // n, lo, hi
+
+a = measure(500, False)
+b = measure(200, True)
+motor_pair.stop(motor_pair.PAIR_1)
+print("RESULT loop no print: avg/min/max us", a)
+print("RESULT loop with @@L print: avg/min/max us", b)
+`},
+  console: {label:'Console throughput (300 lines, paced by DELAY_MS)',
+    note:'0 ms loses lines (measured). Run with DELAY_MS 2, 5 and 10 to find the fastest rate that loses nothing.',
+    code:() => `import time
+DELAY_MS = 5   # run with 2, 5 and 10
+N = 300
+t0 = time.ticks_ms()
+for i in range(N):
+    print("TP", i, "abcdefghijklmnopqrstuvwxyz0123456789")
+    time.sleep_ms(DELAY_MS)
+t = time.ticks_diff(time.ticks_ms(), t0)
+time.sleep_ms(1500)   # let the hub's console buffer drain, so the result line arrives whole
+print()
+print("RESULT console hub-side N", N, "ms", t, "delay", DELAY_MS)
+`},
+  imu: {label:'Yaw sign and axis order (move the hub by hand)', note:'Hub flat, screen up. 0–5 s: turn it LEFT (counter-clockwise seen from above) ~90°. 5–10 s: back, then tilt the LEFT side down. 10–15 s: back, then tilt the side with the USB port down.', code:() => `import time
+from hub import motion_sensor
+
+motion_sensor.reset_yaw(0)
+time.sleep_ms(200)
+print("RESULT imu start tilt_angles", motion_sensor.tilt_angles(), "up_face", motion_sensor.up_face())
+for step in range(60):
+    if step % 20 == 0:
+        print("PHASE", ("turn left", "tilt left side down", "tilt USB side down")[step // 20])
+    print("IMU", step * 250, "ms yaw,pitch,roll", motion_sensor.tilt_angles())
+    if step % 20 == 19:
+        print("RESULT imu end of phase", step // 20, "tilt_angles", motion_sensor.tilt_angles())
+    time.sleep_ms(250)
+`},
+  pair: {label:'motor_pair direction / left-motor mirroring (MOTORS MOVE)', note:'Robot on the floor or a stand. Watch which way it drives.', code:() => `import time, motor, motor_pair
+from hub import port
+
+LEFT = ${L()}
+RIGHT = ${R()}
+motor.reset_relative_position(LEFT, 0)
+motor.reset_relative_position(RIGHT, 0)
+motor_pair.pair(motor_pair.PAIR_1, LEFT, RIGHT)
+motor_pair.move_tank(motor_pair.PAIR_1, 200, 200)
+time.sleep_ms(1500)
+motor_pair.stop(motor_pair.PAIR_1)
+time.sleep_ms(300)
+print("RESULT move_tank(200, 200) left", motor.relative_position(LEFT), "right", motor.relative_position(RIGHT))
+print("Note in the chat: did the robot drive FORWARD?")
+
+motor.reset_relative_position(LEFT, 0)
+motor.reset_relative_position(RIGHT, 0)
+motor_pair.move(motor_pair.PAIR_1, 0, velocity=200)
+time.sleep_ms(1500)
+motor_pair.stop(motor_pair.PAIR_1)
+time.sleep_ms(300)
+print("RESULT move(steer 0, 200) left", motor.relative_position(LEFT), "right", motor.relative_position(RIGHT))
+
+motor.reset_relative_position(LEFT, 0)
+motor.run(LEFT, 200)
+time.sleep_ms(1000)
+motor.stop(LEFT)
+time.sleep_ms(300)
+print("RESULT motor.run(LEFT, 200) alone", motor.relative_position(LEFT))
+`},
+  await: {label:'Awaitables without await, runloop.run twice (MOTOR A MOVES)', code:() => `import time, motor, runloop
+from hub import port
+
+M = ${L()}
+motor.reset_relative_position(M, 0)
+r = motor.run_for_degrees(M, 720, 360)
+print("RESULT run_for_degrees without await returned", r)
+time.sleep_ms(3000)
+print("RESULT position 3 s later (720 means it ran)", motor.relative_position(M))
+
+t0 = time.ticks_ms()
+runloop.run(motor.run_for_degrees(M, 360, 360))
+print("RESULT runloop.run #1 took ms", time.ticks_diff(time.ticks_ms(), t0))
+t0 = time.ticks_ms()
+runloop.run(motor.run_for_degrees(M, -360, 360))
+print("RESULT runloop.run #2 took ms", time.ticks_diff(time.ticks_ms(), t0))
+print("RESULT position after both", motor.relative_position(M))
+`},
+  stop: {label:'Stopping blocking code (center button / ■)', note:'Run it three times: press the hub CENTER button during the sleep phase; then during the busy phase; then press "Stop slot" here. The last PHASE line shows where it stopped.', code:() => `import time
+print("PHASE sleep: time.sleep(15). Press the center button (or Stop slot) now.")
+time.sleep(15)
+print("RESULT not stopped during time.sleep")
+print("PHASE busy: busy loop for 15 s. Press now.")
+t0 = time.ticks_ms()
+while time.ticks_diff(time.ticks_ms(), t0) < 15000:
+    pass
+print("RESULT not stopped during busy loop")
+`},
+  exit: {label:'raise SystemExit', code:() => `print("RESULT before SystemExit")
+raise SystemExit
+print("RESULT after SystemExit (should not print)")
+`},
+  sound: {label:'sound.volume and beeps', note:'Listen: the second beep should be quieter.', code:() => `import time, runloop
+from hub import sound
+
+runloop.run(sound.beep(440, 300, 100))
+try:
+    sound.volume(10)
+    print("RESULT sound.volume(10) ok")
+except Exception as e:
+    print("RESULT sound.volume error", e)
+runloop.run(sound.beep(440, 300, 100))
+r = sound.beep(660, 300)
+print("RESULT beep without await returned", r)
+time.sleep_ms(600)
+print("RESULT sound done")
+`},
+  error: {label:'Runtime error (traceback format and line numbers)', note:'The error is on line 3.', code:() => `print("RESULT line 1")
+x = 0
+y = 1 / x
+`},
+  twofile: {label:'Two files in one slot (use the "Two-file test" button)', note:'The button uploads helper.py, then this as program.py, into the same slot.', code:() => `import sys, os
+print("RESULT path", sys.path)
+try:
+    print("RESULT listdir", os.listdir("."))
+except Exception as e:
+    print("RESULT listdir error", e)
+try:
+    import helper
+    print("RESULT import helper", helper.VALUE, helper.hello())
+except Exception as e:
+    print("RESULT import helper failed", e)
+`},
+};
+
+/* ---- wiring ---- */
+function guard(fn) {
+  return async () => {
+    try { await fn(); }
+    catch (e) { log('error: ' + e.message, 'err'); setState('error: ' + e.message + (dev && dev.gatt.connected ? ' (still connected)' : '')); }
+  };
+}
+function needInfo() {
+  if (!dev || !dev.gatt.connected) throw new Error('connect first');
+  if (!info) throw new Error('connected, but the hub has not answered InfoRequest yet: press "Retry InfoRequest"');
+}
+$('bInfo').onclick = guard(async () => { if (!dev || !dev.gatt.connected) throw new Error('connect first'); await getInfo(); });
+for (const k of Object.keys(PRESETS)) { const o = document.createElement('option'); o.value = k; o.textContent = PRESETS[k].label; $('preset').appendChild(o); }
+function loadPreset() { const p = PRESETS[$('preset').value]; $('code').value = p.code(); $('presetNote').textContent = p.note || ''; }
+$('preset').onchange = loadPreset;
+$('bLoad').onclick = loadPreset;
+$('bConnect').onclick = guard(connect);
+$('bDisconnect').onclick = () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); };
+$('bRun').onclick = guard(async () => {
+  needInfo(); const s = curSlot();
+  if ($('clearFirst').checked) await clearSlot(s);
+  await upload(s, $('fname').value.trim() || 'program.py', $('code').value);
+  await startSlot(s);
+});
+$('bUpload').onclick = guard(async () => { needInfo(); const s = curSlot(); if ($('clearFirst').checked) await clearSlot(s); await upload(s, $('fname').value.trim() || 'program.py', $('code').value); });
+// Start/Stop/raw only need the link, so they work as write tests even without an InfoResponse.
+function needLink() { if (!dev || !dev.gatt.connected) throw new Error('connect first'); }
+$('bStart').onclick = guard(async () => { needLink(); await startSlot(curSlot()); });
+$('bStop').onclick = guard(async () => { needLink(); await stopSlot(curSlot()); });
+$('bClear').onclick = guard(async () => { needInfo(); await clearSlot(curSlot()); });
+$('bTwoFiles').onclick = guard(async () => { needInfo(); await twoFiles(); });
+$('bFill').onclick = guard(async () => {
+  needInfo();
+  if (!confirm('This REPLACES the program in every slot 0–19 on the hub with a one-line program that prints its slot number.\n\nContinue?')) return;
+  for (let s = 0; s <= 19; s++) {
+    await clearSlot(s);
+    await upload(s, 'program.py', 'print("RESULT running slot ' + s + '")\n');
+  }
+  result('filled slots 0–19');
+});
+$('bRaw').onclick = guard(async () => { needLink(); await sendRaw(); });
+$('bProbe').onclick = guard(async () => { needInfo(); await probe(); });
+$('bNotify').onclick = guard(async () => { needInfo(); await notify(Math.max(1, parseInt($('interval').value, 10) || 100)); });
+$('bNotifyOff').onclick = guard(async () => { needInfo(); await notify(0); });
+$('bCapture').onclick = () => {
+  if (!matrix) { $('capInfo').textContent = 'no display data yet: start device notifications'; return; }
+  const s = parseInt($('capSlot').value, 10) || 0;
+  captures[s] = matrix.slice();
+  $('capInfo').textContent = 'captured slot ' + s + ' (' + Object.keys(captures).length + ' so far)';
+  $('capSlot').value = Math.min(19, s + 1);
+};
+$('bMatch').onclick = () => {
+  if (!matrix) return;
+  const hits = matchSlot(matrix);
+  $('capInfo').textContent = hits.length ? 'current display = slot ' + hits.join(' or ') : 'no captured pattern matches';
+};
+$('bExport').onclick = () => {
+  const keys = Object.keys(captures).sort((a, b) => a - b);
+  const uniq = new Set(keys.map((k) => captures[k].map((v) => v ? 1 : 0).join('')));
+  result('slot patterns (' + keys.length + ' captured, ' + uniq.size + ' distinct when lit/unlit):');
+  for (const k of keys) result('  ' + k + ': ' + art(captures[k]) + '  values ' + captures[k].join(','));
+};
+$('bCopy').onclick = () => navigator.clipboard.writeText($('results').value);
+$('bClearRes').onclick = () => { $('results').value = ''; };
+loadPreset();
+selfTest();
+</script>
+</body>
+</html>

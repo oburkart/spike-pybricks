@@ -149,9 +149,17 @@ const HubLog = (() => {
 
   function clear() { rows = []; cats = new Set(); chips(); $('conOut').textContent = ''; follow = true; }
   // ▶ pressed: a new run log; logMap describes the numbered blocks (empty when block logging is off)
-  function startRun(name, logMap) { map = logMap || []; base = null; run = {name, started:now(), size:0, cut:false, rows:[]}; save(); }
-  function started() { if (base === null) base = now(); }
+  let armed = false;   // startRun was called for the next start (▶ or Hub programs → run)
+  function startRun(name, logMap) { map = logMap || []; base = null; run = {name, started:now(), size:0, cut:false, rows:[]}; armed = true; save(); }
+  // The program started. Started on the hub itself (its buttons): a new run log, so the hub's clock isn't read
+  // against the last run's. keepMap: it's the program ▶ sent last, so its block names still apply.
+  function started(name, keepMap) {
+    if (!armed) startRun(name || (run ? run.name : 'program'), keepMap ? map : []);
+    armed = false;
+    if (base === null) base = now();
+  }
   function finished() {
+    armed = false;
     if (!run) return;
     const r = run.rows, blocks = r.filter(x => x.n && (x.lv === 'o' || x.lv === 'w')).length,
           warn = r.filter(x => x.lv === 'w').length, err = r.filter(x => x.lv === 'e').length;
@@ -185,7 +193,7 @@ const HubLog = (() => {
     window.addEventListener('beforeunload', save);
   }
 
-  return {init, add, hubLine, clear, startRun, started, finished, set onEvent(f) { onEvent = f; },
+  return {init, add, hubLine, clear, startRun, started, finished, set onEvent(f) { onEvent = f; }, get armed() { return armed; },
     // hub time (ms since the program started) -> this computer's clock, from the fastest line so far
     hubToWall:(t) => base === null ? null : base + t};
 })();

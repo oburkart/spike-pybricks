@@ -87,6 +87,12 @@
       <button id="backupNow" class="pill primary">Back up now</button>
       <button id="backupLater" class="icon-btn" title="Remind me in 3 days">&times;</button>
     </div>
+    <div id="newsNote" class="backup-note news-note" hidden>
+      <span class="bn-ico">i</span>
+      <span><b>New: LEGO firmware support.</b> Hubs with the SPIKE App 3 firmware run your programs too: ▶ puts the program in the slot shown next to the hub name. Nothing changes for Pybricks hubs. See Learn → Getting started.</span>
+      <span class="grow"></span>
+      <button id="newsHide" class="icon-btn" title="Got it">&times;</button>
+    </div>
     <div id="homeList"></div>
     <div id="appVersion" class="app-version"></div>
     <input type="file" id="importFile" accept=".py,.json" hidden>
@@ -94,7 +100,10 @@
 </main>
 
 <div id="console" hidden>
-  <div class="con-head"><b>Hub</b><span id="conState"></span><span class="grow"></span>
+  <div class="con-head"><b>Hub</b><span id="conState"></span>
+    <span id="slotPick" hidden title="The slot ▶ puts the program in. It follows the hub's left/right buttons, and can also choose an empty slot.">slot <button id="slotPrev" class="icon-btn">&#9664;</button><b id="slotNum">0</b><button id="slotNext" class="icon-btn">&#9654;</button></span>
+    <span id="conBatt"></span>
+    <button id="hubProgs" class="icon-btn" hidden title="Which app program is in each slot of this hub: run, clear, rename the hub">hub programs</button><span class="grow"></span>
     <button id="conLast" class="icon-btn" title="Show the whole log of the last program run">last run</button>
     <button id="conSave" class="icon-btn" title="Download the log of the last program run (.txt)">save log</button>
     <button id="conClear" class="icon-btn" title="Clear the screen (the run log keeps everything)">clear</button>
@@ -132,6 +141,7 @@
     <div class="card-foot">
       <button id="copyBtn">Copy</button>
       <button id="downloadBtn">Download .py</button>
+      <button id="spikeDlBtn" hidden title="One .py file with everything it needs, to paste into the SPIKE App (LEGO firmware)">Download for SPIKE App</button>
     </div>
   </div>
 </div>
@@ -144,8 +154,11 @@
 <script src="storage.js"></script>
 <script src="folder.js"></script>
 <script src="hub.js"></script>
+<script src="spikelink.js"></script>
+<script src="firmware.js"></script>
 <script src="compile.js"></script>
 <script src="modules.js"></script>
+<script src="spiketarget.js"></script>
 <script src="dialogs.js"></script>
 <script src="robot.js"></script>
 <script src="blocks.js"></script>
@@ -162,6 +175,7 @@
 <script src="hublog.js"></script>
 <script src="diag.js"></script>
 <script src="runview.js"></script>
+<script src="setup.js"></script>
 <script src="app.js"></script>
 <script src="pathactions.js"></script>
 <script src="panel.js"></script>

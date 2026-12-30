@@ -199,12 +199,28 @@ const Diagnose = (() => {
     [/RecursionError|maximum recursion depth/, 'A function calls itself too often', 'Check that a My Block doesn\'t call itself without an end.'],
     [/RuntimeError/, 'The program stopped with an error', 'Read the last line above for the reason.']
   ];
+  // LEGO firmware, checked first: spike_compat.py stands in for Pybricks, and the hub compiles the program itself
+  const RUNTIME_LEGO = [
+    [/RuntimeError: The Xbox controller/, 'The Xbox controller only works with Pybricks firmware', 'Run this program on a hub with Pybricks firmware, or take the Xbox blocks out.'],
+    [/incompatible \.mpy|no module named '?spike_compat/, 'The hub can\'t load the compiled helper', 'Switch off "LEGO hubs: send the helper and modules compiled" in Settings → Hub, then press ▶ again.'],
+    [/ImportError: can't import name (\w+)/, '"$1" isn\'t available on LEGO firmware', 'The app\'s LEGO helper doesn\'t have $1. Do it another way, or run the program on a Pybricks hub.'],
+    [/ImportError|no module named/i, 'A module is not on the hub', 'Programs can use the pybricks modules (the app\'s LEGO helper stands in for them), umath, urandom and fll_paths. Check the spelling of the import.'],
+    [/AttributeError: '(\w+)' object has no attribute '(\w+)'/, '$1 has no "$2" here', 'Check the spelling after the dot. If it works on a Pybricks hub, the app\'s LEGO helper doesn\'t have $2: do it another way.'],
+    [/MemoryError/, 'The hub ran out of memory', 'The LEGO hub compiles the program itself, which needs more memory. Switch off the block log (Settings → Hub), use fewer or shorter paths, or split the program.']
+  ];
   function explainRuntime(lines, src) {
     const last = lines[lines.length - 1].trim();
     if (/^(SystemExit|KeyboardInterrupt)/.test(last)) return null;
     let line = null;
-    lines.forEach(l => { const m = /File "(?:main\.py|__main__)", line (\d+)/.exec(l); if (m) line = +m[1]; });
-    for (const [re, msg, hint] of RUNTIME) {
+    // LEGO firmware: File "/flash/program/3/program.py" (the shim's and modules' own frames are skipped)
+    lines.forEach(l => { const m = /File "(?:main\.py|__main__|(?:[^"]*\/)?program\.py)", line (\d+)/.exec(l); if (m) line = +m[1]; });
+    // LEGO firmware compiles on the hub, so syntax errors arrive here: explain them like compile errors
+    if (/^(SyntaxError|IndentationError)\b/.test(last)) {
+      const hit = COMPILE.find(c => c[0].test(last));
+      return {line, msg:hit ? hit[1] : 'Python could not read this line', hint:hit ? hit[2] : 'Look for a missing bracket, quote, ":" or wrong indentation on this line or the one above.', raw:last};
+    }
+    const lego = typeof Firmware !== 'undefined' && Firmware.lego();
+    for (const [re, msg, hint] of (lego ? RUNTIME_LEGO.concat(RUNTIME) : RUNTIME)) {
       const m = re.exec(last);
       if (m) { const f = (s) => s.replace(/\$(\d)/g, (_, i) => m[i] || ''); return {line, msg:f(msg), hint:f(hint), raw:last}; }
     }

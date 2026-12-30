@@ -3,7 +3,8 @@
    their port menus, the generated Python has them as comments, and the toolbox hides parts for devices that
    aren't set up (app.js). Autoconfigure runs a small program on the hub that reports the device id on each port.
    Before every ▶ run the program's first line imports _portcheck, which stops the run before anything moves when
-   a port has another device than the setup says; it prints "@@P A48 B0 ..." and app.js asks what to do. */
+   a port has another device than the setup says; it prints "@@P A48 B0 ..." and app.js asks what to do.
+   LEGO hubs need no hub program for either: the same report comes from device notifications (spikelink.js). */
 const RobotPorts = (() => {
   const KEY = 'robot.ports', LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   // kind: which blocks can use it (motor blocks, color / distance / force sensor blocks)
@@ -84,8 +85,30 @@ const RobotPorts = (() => {
     return false;
   }
   function lost() { state = 'off'; if (waiter) { const w = waiter; waiter = null; w(null); } }
+
+  // LEGO hubs: the report from the last device notification. They only list SPIKE motors and sensors, so a port
+  // set up as another device (Technic L / XL, BOOST) is left out when it shows nothing, instead of called empty.
+  const LEGO_IDS = [48, 49, 65, 75, 76, 61, 62, 63, 64];
+  async function legoReport() {
+    let s = hubLink.snap;
+    for (let t = 0; t < 20 && !(s && Date.now() - s.t < 1000); t++) { await new Promise(r => setTimeout(r, 100)); s = hubLink.snap; }
+    if (!s) throw new Error('The hub did not send what is on its ports. Try again.');
+    const c = get(), r = {};
+    LETTERS.forEach(p => {
+      const d = s.ports[p], t = c[p] && TYPE[c[p].type];
+      if (d) r[p] = d.id; else if (!t || t.ids.some(i => LEGO_IDS.includes(i))) r[p] = 0;
+    });
+    return r;
+  }
+  // The check before ▶ on LEGO: the report when a port differs from the setup, else null (also when it can't tell)
+  async function legoCheck() {
+    if (!checkSource()) return null;
+    try { const r = await legoReport(); return differences(r).length ? r : null; } catch (e) { return null; }
+  }
+
   async function detect() {
     if (!hubLink.connected) throw new Error('Connect the hub first.');
+    if (hubLink.kind === 'lego') return legoReport();
     state = 'starting';
     try {
       if (!mpy) mpy = await compilePy(checkPy(null), 'detect.py');
@@ -120,7 +143,8 @@ const RobotPorts = (() => {
     return '<select data-t><option value="">Nothing</option>' + group('Motors', t => t.kind === 'motor') +
       group('Sensors', t => t.kind !== 'motor' && t.key !== 'other') + opt(TYPE.other) + '</select>';
   }
-  function dialog() {
+  // opts.auto: run Autoconfigure straight away (setup.js, when the robot setup was never done)
+  function dialog(opts) {
     return new Promise((resolve) => {
       const c0 = get();
       const rows = LETTERS.map(p => '<div class="rp-row" data-p="' + p + '"><b class="rp-port">' + p + '</b>' +
@@ -139,10 +163,12 @@ const RobotPorts = (() => {
       const done = (v) => { Dialogs.close(); resolve(v); };
       async function auto() {
         if (!hubLink.connected) { msg.textContent = 'Connect the hub first (the button at the top right of the editor).'; return; }
-        msg.textContent = 'Looking at the ports… (this stops a program running on the hub)';
+        msg.textContent = 'Looking at the ports…' + (hubLink.kind === 'lego' ? '' : ' (this stops a program running on the hub)');
         try {
           const r = await detect();
           LETTERS.forEach(p => {
+            // LEGO hubs don't report devices other than SPIKE ones: keep what is set up
+            if (r[p] === undefined) { row(p).querySelector('.rp-found').textContent = 'hub: can’t tell'; return; }
             const t = typeOfId(r[p]);
             row(p).querySelector('[data-t]').value = t ? t.key : '';
             row(p).querySelector('.rp-found').textContent = 'hub: ' + deviceName(r[p]);
@@ -171,9 +197,10 @@ const RobotPorts = (() => {
         if (a === 'clear') c.querySelectorAll('[data-t]').forEach(s => { s.value = ''; });
         if (a === 'save') save();
       });
+      if (opts && opts.auto && hubLink.connected) auto();
     });
   }
 
   return {TYPES, get, set, name, label, title, comment, kinds, options, checkSource, withCheck,
-    line, takeReport, running, lost, detect, differences, adopt, dialog};
+    line, takeReport, running, lost, detect, legoCheck, differences, adopt, dialog};
 })();

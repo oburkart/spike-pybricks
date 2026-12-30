@@ -10,6 +10,21 @@ const numIn = (n) => ({type:'input_value', name:n, check:'Number'});
 const anyIn = (n) => ({type:'input_value', name:n});
 const dd = (name, opts) => ({type:'field_dropdown', name, options:opts});
 
+// Menus that leave out what LEGO firmware can't do (Firmware.menu), but still load and keep any saved value
+class FieldFwDropdown extends Blockly.FieldDropdown {
+  constructor(name, all) {
+    const me = {};   // Blockly calls the menu generator without "this"
+    super(() => Firmware.menu(name, all, me.f ? me.f.getValue() : null));
+    me.f = this; this.all_ = all;
+  }
+  static fromJson(o) { return new FieldFwDropdown(o.name, o.options); }
+  doClassValidation_(v) { return !this.all_ ? super.doClassValidation_(v) : this.all_.some(o => o[1] === v) ? v : null; }
+  // the menu depends on the value, so it is rebuilt before the shown text is looked up
+  doValueUpdate_(v) { this.value_ = v; this.getOptions(false); super.doValueUpdate_(v); }
+}
+Blockly.fieldRegistry.register('field_fw_dropdown', FieldFwDropdown);
+const ddFw = (name, opts) => ({type:'field_fw_dropdown', name, options:opts});
+
 // Clickable melody field: opens the melody editor instead of a text box
 class FieldMelody extends Blockly.FieldTextInput {
   constructor(v) { super(v || ''); }
@@ -92,7 +107,7 @@ const XBTN = [['A','A'],['B','B'],['X','X'],['Y','Y'],['up','UP'],['down','DOWN'
 // Events
 Blockly.Blocks['program_start'] = { init() { this.jsonInit({type:'program_start',
   message0:'when program starts', colour:COL.events, nextStatement:null, hat:'cap'}); } };
-stmt('wait_button', 'wait until button %1 pressed', [dd('BTN', BUTTONS)], 'events');
+stmt('wait_button', 'wait until button %1 pressed', [ddFw('BTN', BUTTONS)], 'events');
 
 // Motors
 stmt('motor_run_for', '%1 run %2 for %3 %4', [portF(), dd('DIR',DIRS), numIn('ROT'), dd('UNIT',UNITS)], 'motors');
@@ -118,6 +133,7 @@ stmt('move_steer_for', 'move steering %1 for %2 %3', [numIn('STEER'), numIn('VAL
 stmt('move_steer_start', 'start moving steering %1', [numIn('STEER')], 'movement');
 stmt('move_stop', 'stop moving', [], 'movement');
 stmt('move_set_speed', 'set movement speed to %1 %', [numIn('SPD')], 'movement');
+stmt('move_use_gyro', 'use gyro for movement %1', [dd('ON',[['on','ON'],['off','OFF']])], 'movement');
 stmt('move_set_motors', 'set movement motors to %1 + %2', [portF('LEFT'), portF('RIGHT', 'motor', 1)], 'movement');
 stmt('move_set_cm', 'set 1 motor rotation to %1 %2', [numIn('CM'), dd('UNIT',unitOpts('cm','in'))], 'movement');
 
@@ -153,7 +169,7 @@ expr('sensor_reflect', '%1 reflected light', [portF(null, 'color')], 'sensors', 
 expr('sensor_distance', '%1 distance in %2', [portF(null, 'distance'), dd('UNIT',unitOpts('cm','mm','in'))], 'sensors', 'Number');
 expr('sensor_force', '%1 force in N', [portF(null, 'force')], 'sensors', 'Number');
 expr('sensor_pressed', '%1 pressed?', [portF(null, 'force')], 'sensors', 'Boolean');
-expr('hub_button', '%1 button pressed?', [dd('BTN',BUTTONS)], 'sensors', 'Boolean');
+expr('hub_button', '%1 button pressed?', [ddFw('BTN',BUTTONS)], 'sensors', 'Boolean');
 expr('hub_angle', '%1 angle in %2', [dd('AXIS',[['pitch','PITCH'],['roll','ROLL'],['yaw','YAW']]), dd('UNIT',TURN_UNITS)], 'sensors', 'Number');
 expr('sensor_timer', 'timer', [], 'sensors', 'Number');
 stmt('sensor_reset_timer', 'reset timer', [], 'sensors');

@@ -12,7 +12,7 @@ const CATS = [
   {key:'movement', name:'Movement', blocks:[
     blk('move_for',{VAL:num(10)}), blk('move_start'),
     blk('move_steer_for',{STEER:num(30),VAL:num(10)}), blk('move_steer_start',{STEER:num(30)}),
-    blk('move_stop'), blk('move_set_speed',{SPD:num(50)}), blk('move_set_motors'), blk('move_set_cm',{CM:num(17.5)})]},
+    blk('move_stop'), blk('move_set_speed',{SPD:num(50)}), blk('move_use_gyro'), blk('move_set_motors'), blk('move_set_cm',{CM:num(17.5)})]},
   {key:'paths', name:'Paths', blocks:[blk('path_plan')]},
   {key:'light', name:'Light', blocks:[
     blk('light_icon_for',{SEC:num(2)}), blk('light_icon'), blk('light_write',{TEXT:txt('Hello')}),

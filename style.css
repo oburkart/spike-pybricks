@@ -101,6 +101,9 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",Arial,sans-serif;backgroun
 .dg-acts button:hover{background:#eee}
 .con-head{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:11px;color:#aaa;border-bottom:1px solid #333}
 .con-head .grow{flex:1}.con-head .icon-btn{font-size:12px;color:#aaa;padding:0 4px}
+.hp-row{cursor:default;gap:6px}.hp-row .hp-name{flex:1}.hp-row i{display:block;font-style:normal;font-size:11px;color:#888}
+.hp-slot{min-width:1.8em;text-align:center;color:#666}.hp-here{background:#f2f8fd}.hp-here .hp-slot{color:#0b6fa8}.hp-empty{color:#999;padding:12px}
+#slotPick{white-space:nowrap}#slotPick .icon-btn{font-size:9px;padding:0 3px}#slotPick b{display:inline-block;min-width:1.4em;text-align:center;color:#fff}
 #conOut{margin:0;padding:8px;overflow:auto;flex:1;font:12px/1.4 Consolas,monospace;white-space:pre-wrap}
 
 
@@ -208,6 +211,8 @@ html,body{margin:0;height:100%;font-family:"Segoe UI",Arial,sans-serif;backgroun
 .fx-res{font:600 15px "Cascadia Code",Consolas,monospace;color:#1f7a36}
 .tb-cat summary{cursor:pointer;color:#0b6fa8;font-size:12px;padding:4px 12px 6px 38px}
 .tb-blk{padding:6px 12px 6px 38px;font-size:12px}
+.setup-list{margin:4px 0 10px 18px;padding:0}.setup-list li{margin:3px 0}
+.tb-locked{color:#999;cursor:default}.tb-na{font-size:11px;color:#b06000;margin-left:6px}
 .rail-item .dot.gear{background:#eee;color:#666;font-size:12px;line-height:17px}
 /* Home page. Optional pictures: img/hero.jpg behind the banner, img/logo.png next to the title */
 #home{display:none;position:absolute;inset:0;z-index:15;background:#f3f5f9;overflow:auto;padding-bottom:40px}
@@ -237,6 +242,8 @@ body.view-home #home{display:block}
 .backup-note[hidden]{display:none}
 .backup-note .grow{flex:1}
 .bn-ico{width:22px;height:22px;flex:none;border-radius:50%;background:#ffbf00;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center}
+.news-note{background:#e8f4ff;border-color:#9ccfff;color:#0b3d66}
+.news-note .bn-ico{background:#0090F5}
 .app-version{margin:34px 6% 0;text-align:right;font-size:11px;color:#a3abb8}
 .prog-row{position:relative;background:#fff;border:1px solid #e3e7ee;border-radius:12px;cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s}
 .prog-row:hover{border-color:#0090F5;box-shadow:0 8px 22px rgba(0,60,140,.13)}
@@ -336,6 +343,7 @@ body.view-home #home{display:block}
 .tut-head .grow{flex:1}
 #tutPanel h3{margin:4px 0 6px;font-size:17px}
 .tut-text{line-height:1.45}
+.tut-lego{margin-top:8px;padding:6px 10px;border-radius:8px;background:#fff8d6;border-left:3px solid #ffc800;font-size:12px}
 .tut-status{margin-top:8px;padding:6px 10px;border-radius:8px;font-size:12px}
 .tut-status:empty{display:none}
 .tut-status.wait{background:#f3f5f9;color:#4a5260}

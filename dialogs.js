@@ -252,14 +252,23 @@ const Dialogs = (() => {
 
   // ---------- customize the toolbox: hide categories or single blocks ----------
   // hidden: {cats:Set of category keys, blocks:Set of block keys}; keyOf(item) and label(item) come from app.js
-  function toolboxDialog(cats, hidden, keyOf, label) {
+  // locked: the same shape, for what the hub's firmware can't run: shown greyed out and can't be ticked
+  function toolboxDialog(cats, hidden, keyOf, label, locked) {
+    locked = locked || {cats:new Set(), blocks:new Set()};
+    const NA = ' <i class="tb-na">not available on LEGO firmware</i>';
+    const box = (isLocked, isHidden, data) => '<input type="checkbox" ' + data + (isLocked ? ' disabled' : isHidden ? '' : ' checked') + '>';
     return new Promise((resolve) => {
-      const rows = cats.map((c, i) => '<div class="tb-cat"><label class="pick-row"><input type="checkbox" data-c="' + i + '"' +
-        (hidden.cats.has(c.key) ? '' : ' checked') + '><b>' + esc(c.name) + '</b></label>' +
-        (c.blocks ? '<details><summary>' + c.blocks.length + ' blocks</summary>' + c.blocks.map((it, j) =>
-          '<label class="pick-row tb-blk"><input type="checkbox" data-c="' + i + '" data-b="' + j + '"' +
-          (hidden.blocks.has(keyOf(it)) ? '' : ' checked') + '><span>' + esc(label(it)) + '</span></label>').join('') + '</details>' : '') +
-        '</div>').join('');
+      const rows = cats.map((c, i) => {
+        const lc = locked.cats.has(c.key);
+        return '<div class="tb-cat"><label class="pick-row' + (lc ? ' tb-locked' : '') + '">' + box(lc, hidden.cats.has(c.key), 'data-c="' + i + '"') +
+          '<b>' + esc(c.name) + '</b>' + (lc ? NA : '') + '</label>' +
+          (c.blocks ? '<details><summary>' + c.blocks.length + ' blocks</summary>' + c.blocks.map((it, j) => {
+            const lb = lc || locked.blocks.has(keyOf(it));
+            return '<label class="pick-row tb-blk' + (lb ? ' tb-locked' : '') + '">' + box(lb, hidden.blocks.has(keyOf(it)), 'data-c="' + i + '" data-b="' + j + '"') +
+              '<span>' + esc(label(it)) + '</span>' + (lb && !lc ? NA : '') + '</label>';
+          }).join('') + '</details>' : '') +
+          '</div>';
+      }).join('');
       const c = open('<div class="dlg-title">Customize the toolbox</div><button class="dlg-x" data-act="x">✕</button>' +
         '<div class="dlg-body"><div class="dlg-msg">Untick what you don\'t use. Blocks already in your programs keep working. ' +
         'You can also right-click a block in the toolbox to hide it.</div><div class="pick-list tb-list">' + rows + '</div></div>' +
@@ -268,11 +277,11 @@ const Dialogs = (() => {
       c.addEventListener('click', (e) => {
         const a = e.target.dataset && e.target.dataset.act;
         if (a === 'x' || a === 'cancel') { close(); resolve(null); }
-        if (a === 'all') c.querySelectorAll('input[type=checkbox]').forEach(cb => { cb.checked = true; });
+        if (a === 'all') c.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach(cb => { cb.checked = true; });
         if (a === 'save') {
           const out = {cats:new Set(), blocks:new Set()};
           c.querySelectorAll('input[type=checkbox]').forEach(cb => {
-            if (cb.checked) return;
+            if (cb.checked || cb.disabled) return;
             const cat = cats[Number(cb.dataset.c)];
             if (cb.dataset.b === undefined) out.cats.add(cat.key); else out.blocks.add(keyOf(cat.blocks[Number(cb.dataset.b)]));
           });
@@ -324,5 +333,26 @@ const Dialogs = (() => {
     });
   }
 
-  return {open, askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, toolboxDialog, settingsDialog, choice};
+  // ---------- Hub programs (LEGO): what ▶ put in each slot ----------
+  // rows [{slot, name, state, sent, here}]. Resolves {act:'pick'|'run'|'clear', slot}, {act:'rename'} or null.
+  function hubPrograms(hubName, rows) {
+    return new Promise((resolve) => {
+      const btn = (a, s, l, t) => '<button class="sp-btn" data-a="' + a + '" data-slot="' + s + '"' + (t ? ' title="' + esc(t) + '"' : '') + '>' + l + '</button>';
+      const list = rows.length ? rows.map(r => '<div class="pick-row hp-row' + (r.here ? ' hp-here' : '') + '"><b class="hp-slot">' + r.slot + '</b>' +
+        '<span class="hp-name">' + esc(r.name) + '<i>' + esc(r.state) + ' · sent ' + esc(r.sent) + '</i></span>' +
+        btn('pick', r.slot, 'use slot', 'Choose this slot in the slot picker') + btn('run', r.slot, 'run') + btn('clear', r.slot, 'clear', 'Remove it from the hub') + '</div>').join('')
+        : '<div class="hp-empty">Nothing yet. Choose a slot with the hub’s buttons or the slot picker, then press ▶.</div>';
+      const c = open('<div class="dlg-title">Programs on ' + esc(hubName) + '</div><button class="dlg-x" data-act="x">✕</button>' +
+        '<div class="dlg-body"><div class="dlg-msg">What ▶ put in each slot of this hub from this browser. Slots that aren’t listed are empty, ' +
+        'or hold programs from somewhere else (the SPIKE App, another computer).</div><div class="pick-list">' + list + '</div></div>' +
+        '<div class="dlg-foot"><button data-a="rename">RENAME HUB…</button><span class="vsep"></span><button data-act="x">CLOSE</button></div>');
+      c.addEventListener('click', (e) => {
+        const t = e.target.dataset || {};
+        if (t.act === 'x') { close(); resolve(null); return; }
+        if (t.a) { close(); resolve({act:t.a, slot:Number(t.slot)}); }
+      });
+    });
+  }
+
+  return {open, askName, makeBlock, melody, close, confirmBox, pickProgram, exportsDialog, toolboxDialog, settingsDialog, choice, hubPrograms};
 })();

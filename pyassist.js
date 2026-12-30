@@ -497,6 +497,7 @@ const PyAssist = (() => {
     try { localStorage.setItem('pyassist.fw', fw); } catch (e) {}
   }
   function fwNote(it) {
+    if (typeof Firmware !== 'undefined' && Firmware.pyBlocked(it.name)) return {warn:true, text:'Not available on LEGO firmware (your hub)'};
     if (it.until && fw && vcmp(fw, it.until) >= 0) return {warn:true, text:'Not in Pybricks ' + it.until + ' or newer (your hub has ' + fw + ')'};
     if (it.since && fw && vcmp(fw, it.since) < 0) return {warn:true, text:'Needs Pybricks ' + it.since + ' or newer (your hub has ' + fw + ')'};
     if (it.until) return {text:'Only before Pybricks ' + it.until};

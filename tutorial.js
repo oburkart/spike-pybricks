@@ -10,8 +10,15 @@ const Tutorial = (() => {
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   const done = () => load(DONE_KEY, []);
   const markDone = (id) => { const d = done(); if (!d.includes(id)) { d.push(id); save(DONE_KEY, d); } };
-  const trackOf = (py) => ALL.filter(t => t.py === py);
+  // Tutorials for blocks the hub's firmware can't run are left out (firmware.js); their progress is kept
+  const shown = (t) => !(typeof Firmware !== 'undefined' && Firmware.tutorialHidden(t));
+  const trackOf = (py) => ALL.filter(t => t.py === py && shown(t));
   const nextOf = (t) => { const L = trackOf(t.py); return L[L.indexOf(t) + 1] || null; };
+  // On LEGO firmware, steps marked firmware:'pybricks' are skipped, a step's lego text is added under its text,
+  // and legoCheck / legoTarget / legoHint take the place of check / target / hint. Steps marked firmware:'lego' only show there.
+  const lego = () => typeof Firmware !== 'undefined' && Firmware.lego();
+  const stepsOf = (t) => t.steps.filter(s => !s.firmware || (s.firmware === 'lego') === lego());
+  const alt = (s, k) => (lego() && s['lego' + k[0].toUpperCase() + k.slice(1)]) || s[k];
   const LEVEL = {Beginner:'lv-b', Intermediate:'lv-i', Advanced:'lv-a'};
 
   // ---------------- home page ----------------
@@ -25,7 +32,7 @@ const Tutorial = (() => {
     c.querySelector('.learn-ico').textContent = t.icon;
     c.querySelector('b').textContent = (big ? t.section.name + ': ' : '') + t.title;
     c.querySelector('.learn-sum').textContent = t.summary;
-    c.querySelector('.mins').textContent = t.steps.length + ' steps · ' + t.minutes + ' min';
+    c.querySelector('.mins').textContent = stepsOf(t).length + ' steps · ' + t.minutes + ' min';
     c.onclick = () => start(t);
     return c;
   }
@@ -58,7 +65,9 @@ const Tutorial = (() => {
     let open = load(openKey, null);
     if (!open) open = [(secs0.find(s => s.tutorials.some(t => !d.includes(t.id))) || secs0[0]).key];
     const secs = document.createElement('div'); secs.className = 'learn-sections';
-    secs0.forEach(s => {
+    secs0.forEach(s0 => {
+      const s = Object.assign({}, s0, {tutorials:s0.tutorials.filter(shown)});
+      if (!s.tutorials.length) return;
       const k = s.tutorials.filter(t => d.includes(t.id)).length;
       const det = document.createElement('details'); det.className = 'learn-sec'; det.open = open.includes(s.key);
       det.style.setProperty('--tc', s.color);
@@ -76,7 +85,7 @@ const Tutorial = (() => {
   }
 
   // ---------------- coach card ----------------
-  let st = null;   // {t, prog, i, passed:Set, clicked:Set}
+  let st = null;   // {t, steps, prog, i, passed:Set (of steps), clicked:Set}
   const panel = document.createElement('div');
   panel.id = 'tutPanel'; panel.hidden = true;
   panel.innerHTML = '<div class="tut-head" title="Drag to move, double-click to put it back"><span class="tut-step"></span><span class="grow"></span><button class="icon-btn" data-k="x" title="Stop the tutorial">&times;</button></div>' +
@@ -92,7 +101,7 @@ const Tutorial = (() => {
     const p = t.py ? Projects.create('Tutorial: ' + t.title + ' (Python)', 'py', {code:t.start || TutorialData.PY_START})
       : Projects.create('Tutorial: ' + t.title, 'blocks', {workspace:t.start || START});
     openProject(p.id);
-    st = {t, prog:p.id, i:0, passed:new Set(), clicked:new Set()};
+    st = {t, steps:stepsOf(t), prog:p.id, i:0, passed:new Set(), clicked:new Set()};
     panel.querySelector('.tut-more').open = false;
     show();
   }
@@ -108,14 +117,14 @@ const Tutorial = (() => {
   // Redraw the card for the current step
   function show() {
     if (!st) return;
-    const s = st.t.steps[st.i], last = st.i === st.t.steps.length - 1, nt = nextOf(st.t);
+    const s = st.steps[st.i], last = st.i === st.steps.length - 1, nt = nextOf(st.t);
     panel.style.setProperty('--tc', st.t.color);
-    panel.querySelector('.tut-step').textContent = st.t.icon + ' ' + st.t.title + ' · step ' + (st.i + 1) + ' of ' + st.t.steps.length;
+    panel.querySelector('.tut-step').textContent = st.t.icon + ' ' + st.t.title + ' · step ' + (st.i + 1) + ' of ' + st.steps.length;
     panel.querySelector('h3').textContent = s.title;
-    panel.querySelector('.tut-text').innerHTML = s.text;
+    panel.querySelector('.tut-text').innerHTML = s.text + (lego() && s.lego ? '<div class="tut-lego">🟨 <b>LEGO firmware:</b> ' + s.lego + '</div>' : '');
     const more = panel.querySelector('.tut-more');
     more.hidden = !s.more; more.querySelector('div').innerHTML = s.more || '';
-    panel.querySelector('.tut-dots').innerHTML = st.t.steps.map((x, k) => '<i class="' + (k < st.i ? 'past' : k === st.i ? 'now' : '') + '"></i>').join('');
+    panel.querySelector('.tut-dots').innerHTML = st.steps.map((x, k) => '<i class="' + (k < st.i ? 'past' : k === st.i ? 'now' : '') + '"></i>').join('');
     q('back').disabled = st.i === 0;
     q('next').textContent = last ? 'Finish' : 'Next';
     q('nextTut').hidden = !(last && nt);
@@ -130,19 +139,19 @@ const Tutorial = (() => {
     panel.hidden = !here;
     if (!here) { highlight(null); return; }
     place();
-    const s = st.t.steps[st.i];
-    let ok = !s.check, fix = false;
-    if (s.check) { try { ok = !!s.check(st); } catch (e) { ok = false; } }
+    const s = st.steps[st.i], check = alt(s, 'check');
+    let ok = !check, fix = false;
+    if (check) { try { ok = !!check(st); } catch (e) { ok = false; } }
     // Python steps also wait for the ⛔ problems to be fixed, so the program still runs
-    if (ok && s.check && st.t.py && P.broken()) { ok = false; fix = true; }
-    if (ok && s.check) st.passed.add(st.i);
-    ok = ok || st.passed.has(st.i);
+    if (ok && check && st.t.py && P.broken()) { ok = false; fix = true; }
+    if (ok && check) st.passed.add(s);
+    ok = ok || st.passed.has(s);
     const status = panel.querySelector('.tut-status');
-    status.className = 'tut-status' + (s.check ? (ok ? ' ok' : ' wait') : '');
-    status.innerHTML = !s.check ? '' : ok ? '✓ Nice work!' : fix ? 'Almost! Fix the ⛔ problem under the editor first.' : (s.hint || 'Do the step above to unlock Next.');
+    status.className = 'tut-status' + (check ? (ok ? ' ok' : ' wait') : '');
+    status.innerHTML = !check ? '' : ok ? '✓ Nice work!' : fix ? 'Almost! Fix the ⛔ problem under the editor first.' : (alt(s, 'hint') || 'Do the step above to unlock Next.');
     q('next').disabled = !ok;
-    q('skip').hidden = !s.check || ok;
-    highlight(ok && s.check ? null : s.target);
+    q('skip').hidden = !check || ok;
+    highlight(ok && check ? null : alt(s, 'target'));
   }
 
   // Keep the card left of the Python panel, unless the student has dragged it somewhere
@@ -172,12 +181,12 @@ const Tutorial = (() => {
   function finish() { if (st) { markDone(st.t.id); renderCards(); } }
   function go(d) {
     if (!st) return;
-    if (st.i + d >= st.t.steps.length) { finish(); stop(); return; }
+    if (st.i + d >= st.steps.length) { finish(); stop(); return; }
     st.i = Math.max(0, st.i + d); panel.querySelector('.tut-more').open = false; show();
   }
   q('next').onclick = () => go(1);
   q('back').onclick = () => go(-1);
-  q('skip').onclick = () => { if (st) { st.passed.add(st.i); update(); } };
+  q('skip').onclick = () => { if (st) { st.passed.add(st.steps[st.i]); update(); } };
   q('nextTut').onclick = () => { const nt = st && nextOf(st.t); finish(); if (nt) start(nt); };
   q('x').onclick = stop;
 
@@ -198,6 +207,15 @@ const Tutorial = (() => {
   // Hide the card on the home page or in other programs, bring it back when the tutorial program is open again
   new MutationObserver(update).observe(document.body, {attributes:true, attributeFilter:['class']});
 
+  // Another firmware: the Learn list and the open tutorial's steps follow it (staying on the same step if it's still there)
+  function render() {
+    renderCards();
+    if (!st) return;
+    const s = st.steps[st.i], k = (st.steps = stepsOf(st.t)).indexOf(s);
+    st.i = Math.min(k >= 0 ? k : st.i, st.steps.length - 1);
+    show();
+  }
+
   renderCards();
-  return {SECTIONS, ALL, start, stop};
+  return {SECTIONS, ALL, start, stop, render, update};
 })();

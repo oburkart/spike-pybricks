@@ -103,15 +103,24 @@ function autoHidden() {
   Object.keys(AUTO_BLOCKS).forEach(kind => { if (!k.has(kind)) sensors.filter(it => AUTO_BLOCKS[kind].includes(it.type)).forEach(it => out.blocks.add(itemKey(it))); });
   return out;
 }
-function tbHidden() {
-  const a = autoHidden();
-  let h = {};
-  try { h = JSON.parse(localStorage.getItem(TB_KEY)) || {}; } catch (e) {}
-  const shown = new Set(h.shown || []), auto = (s) => [...s].filter(k => !shown.has(k));
-  return {cats:new Set((h.cats || []).concat(auto(a.cats))), blocks:new Set((h.blocks || []).concat(auto(a.blocks)))};
+// LEGO firmware (firmware.js): blocks it can't run are hidden too, and Customize can't show them again
+function fwHidden() {
+  const f = Firmware.hiddenBlocks(), blocks = new Set();
+  CATS.forEach(c => (c.blocks || []).forEach(it => { if (f.types.has(it.type)) blocks.add(itemKey(it)); }));
+  return {cats:f.cats, blocks};
 }
-// Hidden by the robot setup is not saved as hidden; ticked again is saved as shown
+const tbSaved = () => { try { return JSON.parse(localStorage.getItem(TB_KEY)) || {}; } catch (e) { return {}; } };
+function tbHidden() {
+  const a = autoHidden(), f = fwHidden(), h = tbSaved();
+  const shown = new Set(h.shown || []), auto = (s) => [...s].filter(k => !shown.has(k));
+  return {cats:new Set((h.cats || []).concat(auto(a.cats), [...f.cats])), blocks:new Set((h.blocks || []).concat(auto(a.blocks), [...f.blocks]))};
+}
+// Hidden by the robot setup is not saved as hidden; ticked again is saved as shown.
+// Hidden by the firmware keeps whatever was saved before, so a Pybricks hub brings it back.
 function setTbHidden(h) {
+  const f = fwHidden(), was = tbSaved(), keep = (s, fs, saved) =>
+    new Set([...s].filter(k => !fs.has(k)).concat([...fs].filter(k => (saved || []).includes(k))));
+  h = {cats:keep(h.cats, f.cats, was.cats), blocks:keep(h.blocks, f.blocks, was.blocks)};
   const a = autoHidden(), shown = [...a.cats].filter(k => !h.cats.has(k)).concat([...a.blocks].filter(k => !h.blocks.has(k)));
   try { localStorage.setItem(TB_KEY, JSON.stringify({cats:[...h.cats].filter(k => !a.cats.has(k)), blocks:[...h.blocks].filter(k => !a.blocks.has(k)), shown})); } catch (e) {}
 }
@@ -140,7 +149,7 @@ function toolboxItemOf(b) {
   return same.find(it => JSON.stringify(it.extraState || null) === JSON.stringify(st.extraState || null)) || same[0] || null;
 }
 async function customizeToolbox() {
-  const r = await Dialogs.toolboxDialog(CATS, tbHidden(), itemKey, blockLabel);
+  const r = await Dialogs.toolboxDialog(CATS, tbHidden(), itemKey, blockLabel, fwHidden());
   if (!r) return;
   setTbHidden(r); buildRail(); refreshToolbox(false);
 }
@@ -304,7 +313,13 @@ ws.addChangeListener((e) => {
     syncImports();
     const s = signature();
     if (s !== sig) { sig = s; refreshToolbox(true); }
+    Firmware.mark(ws);   // warning triangles on blocks this hub's firmware can't run
   }, 150);
+});
+// Another firmware (a hub connected, or the setting changed): toolbox, block warnings and Learn list follow it
+Firmware.onChange(() => {
+  buildRail(); refreshToolbox(true); Firmware.mark(ws);
+  if (typeof Tutorial !== 'undefined') Tutorial.render();
 });
 
 function saveNow() {
@@ -347,6 +362,7 @@ function openProject(id) {
   syncImports();
   sig = signature();
   refreshToolbox(false);
+  Firmware.mark(ws);
   ws.setScale(Number(AppSettings.get('ed.zoom', '0.85')) || 0.85);
   setView('blocks');
   if (AppSettings.get('ed.panel', false) && typeof Panel !== 'undefined') Panel.setOpen(true);
@@ -521,6 +537,10 @@ function backupUI(all) {
 $('backupBtn').onclick = $('backupNow').onclick = backupAll;
 $('backupLater').onclick = () => { AppSettings.set('backup.snooze', Date.now() + 3 * 86400000); renderHome(); };
 $('appVersion').textContent = 'Version ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : 'dev');
+// What's new: shown until dismissed (home.newsSeen holds the id of the last note closed)
+const NEWS = 'lego';
+$('newsNote').hidden = !Firmware.on || AppSettings.get('home.newsSeen', '') === NEWS;
+$('newsHide').onclick = () => { AppSettings.set('home.newsSeen', NEWS); $('newsNote').hidden = true; };
 
 function showMenu(row, m) {
   document.querySelectorAll('.prog-menu').forEach(x => x.remove());
@@ -551,6 +571,12 @@ function showMenu(row, m) {
   } else {
     add('Download .py', () => download(safeName(m.name) + '.py', Projects.get(m.id).code || '', 'text/x-python'));
   }
+  if (Firmware.on) add('Download for SPIKE App', () => {
+    try {
+      const p = Projects.get(m.id), code = m.kind === 'blocks' ? generateFromState(p.workspace) : p.code || '';
+      downloadForSpike(m.name, code, m.kind === 'blocks' ? window.__genModules : {});
+    } catch (e) { conLog('Download for SPIKE App failed: ' + e.message + '\n', 'err'); }
+  });
   add('Delete', async () => {
     const users = Projects.usedBy(m.id);
     const msg = 'Delete "' + m.name + '"? This cannot be undone.' +
@@ -604,7 +630,10 @@ const SETTINGS = [
       options:[['0.6', '60%'], ['0.7', '70%'], ['0.85', '85%'], ['1', '100%'], ['1.2', '120%'], ['1.4', '140%']]},
     ['ed.panel', 'Open the Python panel with every program']]},
   {title:'Hub', items:[['run.clear', 'Clear the console each time a program runs'],
-    ['run.blockLog', 'Log every block in the console (what it did, how long, stalls)', true]]},
+    ['run.blockLog', 'Log every block in the console (what it did, how long, stalls)', true]].concat(!Firmware.on ? [] : [
+    {key:'hub.expect', label:'Firmware before a hub connects', def:'auto', options:[['pybricks', 'Pybricks'], ['lego', 'LEGO'], ['auto', 'Automatic']]},
+    ['hub.askReplace', 'Ask before replacing another program in a slot', true],
+    ['hub.legoMpy', 'LEGO hubs: send the helper and modules compiled (programs start faster)', true]])},
   {title:'Math formula block', items:FormulaEditor.SET}
 ];
 function applyEditorSettings() {
@@ -633,9 +662,12 @@ $('robotBtn').onclick = () => RobotPorts.dialog();
 
 $('settingsBtn').onclick = async () => {
   const v = await Dialogs.settingsDialog(SETTINGS,
-    [{label:'Robot setup (ports and names)…', value:'robot'}, {label:'Customize the toolbox…', value:'toolbox'}]);
+    [{label:'Robot setup (ports and names)…', value:'robot'}, {label:'Customize the toolbox…', value:'toolbox'}].concat(!Firmware.on ? [] : [
+      {label:'Run setup again…', value:'setup'}, {label:'Show the “different firmware” message again', value:'fwask'}]));
   if (v === 'toolbox') customizeToolbox();
   if (v === 'robot') RobotPorts.dialog();
+  if (v === 'setup') Setup.run();
+  if (v === 'fwask') AppSettings.set('hub.noAsk', {});
 };
 
 $('zoomIn').onclick = () => ws.zoomCenter(1);
@@ -673,43 +705,167 @@ function hubText(t) {
   if (hubPend && !hubPend.startsWith('@@') && !'@@'.startsWith(hubPend)) hubPendT = setTimeout(hubFlush, 300);
 }
 // "@@D" lines are live diagnostics (diag.js), "@@P" what is on the ports (robot.js), everything else goes to the console
-const hubLine = (l) => { if (l.startsWith('@@D ')) Diag.data(l); else if (l.startsWith('@@P ')) RobotPorts.line(l); else HubLog.hubLine(l); };
-function hubFlush() { clearTimeout(hubPendT); if (hubPend) hubLine(hubPend.replace(/\r$/, '')); hubPend = ''; }
+const hubOut = (l) => { if (l.startsWith('@@D ')) Diag.data(l); else if (l.startsWith('@@P ')) RobotPorts.line(l); else HubLog.hubLine(l); };
+// LEGO firmware ends a program by raising SystemExit (center button, stop block, ■) and prints that as a traceback,
+// which Pybricks doesn't. A traceback is held until its last (unindented) line, and dropped if that is SystemExit.
+let tbHeld = null;
+function hubLine(l) {
+  if (tbHeld) {
+    tbHeld.push(l);
+    if (/^\s/.test(l)) return;
+    const held = tbHeld; tbHeld = null;
+    if (!/^SystemExit\b/.test(l)) held.forEach(hubOut);
+    return;
+  }
+  if (l === 'Traceback (most recent call last):') { tbHeld = [l]; return; }
+  hubOut(l);
+}
+function hubFlush() {
+  clearTimeout(hubPendT); if (hubPend) hubLine(hubPend.replace(/\r$/, '')); hubPend = '';
+  if (tbHeld) { const held = tbHeld; tbHeld = null; held.forEach(hubOut); }   // the program ended mid-traceback
+}
 
 // Explain errors the hub prints while running (OSError ENODEV, ZeroDivisionError, ...) with the line of code
-let lastRunCode = '', lastRunPy = false;
+let lastRunCode = '', lastRunPy = false, lastRunKey = null;   // lastRunKey: the program ▶ sent last (progKey)
 const markPy = (d) => { if (lastRunPy && d.line && $('pyText').editor) $('pyText').editor.mark(d.line, d.msg, d.hint); };
 const hubWatch = Diagnose.watcher(() => lastRunCode, (d, src) => { conLog(Diagnose.format(d, src), 'err'); markPy(d); });
 
-const hubLink = new HubLink({
+// What ▶ put in each slot of each LEGO hub, in this browser: hub.programs = {hub name: {slot: {id, name, v, t}}}.
+// v is a hash of the program as uploaded, so the Hub programs list can tell when it was changed since.
+const progKey = () => cur ? cur.id : 'program';
+const hubRecord = (h) => AppSettings.get('hub.programs', {})[h.name] || {};
+function setHubRecord(h, rec) { const all = AppSettings.get('hub.programs', {}); all[h.name] = rec; AppSettings.set('hub.programs', all); }
+// src: a Python program's code, or a block program's saved workspace
+function progVersion(src) {
+  const s = typeof src === 'string' ? src : JSON.stringify(src || null);
+  let x = 2166136261;
+  for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619);
+  return (x >>> 0).toString(36);
+}
+const savedVersion = (p) => progVersion(p.kind === 'py' ? p.code || '' : p.workspace);
+// The slot this program was last sent to on this LEGO hub: the slot picker's value until the hub's display shows one
+function lastSlot(h) {
+  const rec = hubRecord(h); let best;
+  Object.keys(rec).forEach(s => { if (rec[s].id === progKey() && (best === undefined || rec[s].t > rec[best].t)) best = s; });
+  return best === undefined ? undefined : Number(best);
+}
+function rememberSlot(h, slot) {
+  const v = !cur ? '' : progVersion(cur.kind === 'py' ? $('pyText').value : Blockly.serialization.workspaces.save(ws));
+  setHubRecord(h, Object.assign({}, hubRecord(h), {[slot]: {id:progKey(), name:cur ? cur.name : 'program', v, t:Date.now()}}));
+}
+// Connection label. LEGO: "connected · LEGO 1.8.149 · slot ◀ 3 ▶ · 🔋 82%"
+function hubLabel(h) {
+  const lego = h.connected && h.kind === 'lego';
+  $('conState').textContent = !h.connected ? '' : lego ? ' connected · LEGO ' + h.fw + ' ·' : ' connected' + (h.fw ? ' · fw ' + h.fw : '');
+  $('slotPick').hidden = $('hubProgs').hidden = !lego;
+  if (lego) $('slotNum').textContent = h.selectedSlot(lastSlot(h));
+  $('conBatt').textContent = lego && h.battery != null ? '· 🔋 ' + h.battery + '%' : '';
+}
+$('slotPrev').onclick = () => hubLink.setSlot(hubLink.selectedSlot(lastSlot(hubLink)) - 1);
+$('slotNext').onclick = () => hubLink.setSlot(hubLink.selectedSlot(lastSlot(hubLink)) + 1);
+
+// Hub programs (LEGO): which app program is in each slot of this hub, from this browser's record. Missions can then
+// be run from the hub's own buttons. The hub can't list its slots, so slots filled elsewhere don't show.
+async function hubPrograms() {
+  for (;;) {
+    if (!hubLink.connected || hubLink.kind !== 'lego') return;
+    const rec = hubRecord(hubLink), here = hubLink.selectedSlot(lastSlot(hubLink));
+    const rows = Object.keys(rec).map(Number).sort((a, b) => a - b).map(slot => {
+      const r = rec[slot], p = Projects.get(r.id);
+      return {slot, name:p ? p.name : r.name, here:slot === here, sent:ago(r.t),
+        state:!p ? 'not in this browser any more' : savedVersion(p) === r.v ? 'up to date' : 'changed since, press ▶ to update'};
+    });
+    const a = await Dialogs.hubPrograms(hubLink.name, rows);
+    if (!a) return;
+    const r = rec[a.slot], name = r && rows.find(x => x.slot === a.slot).name;
+    try {
+      if (a.act === 'rename') await renameHub();
+      else if (a.act === 'pick') { hubLink.setSlot(a.slot); return; }
+      else if (a.act === 'run') {
+        HubLog.startRun(name, []); RunView.stop(); lastRunCode = ''; lastRunPy = false; lastRunKey = null;
+        conLog('Running slot ' + a.slot + ' (“' + name + '”)\n', 'sys');
+        await hubLink.startSlot(a.slot);
+        return;
+      } else if (a.act === 'clear' && await Dialogs.confirmBox('Remove “' + name + '” from slot ' + a.slot + ' of ' + hubLink.name + '?\nThe program stays in this app.', 'REMOVE')) {
+        await hubLink.clearSlot(a.slot);
+        const next = hubRecord(hubLink); delete next[a.slot]; setHubRecord(hubLink, next);
+        conLog('Slot ' + a.slot + ' cleared\n', 'sys');
+      }
+    } catch (e) { conLog(e.message + '\n', 'err'); return; }
+  }
+}
+$('hubProgs').onclick = hubPrograms;
+
+// Rename the LEGO hub (SetHubNameRequest). Its Hub programs record and "don't ask again" move to the new name.
+async function renameHub(name) {
+  const old = hubLink.name, bytes = (v) => new TextEncoder().encode(v).length;
+  if (name == null) name = await Dialogs.askName('Rename hub', 'hub name', (v) => bytes(v) > 30 ? 'The hub name can be at most 30 characters long.' : '', {initial:old});
+  if (!name || name.trim() === old) return;
+  await hubLink.rename(name);
+  ['hub.programs', 'hub.noAsk'].forEach(k => {
+    const all = AppSettings.get(k, {});
+    if (all[old] === undefined) return;
+    all[hubLink.name] = all[old]; delete all[old]; AppSettings.set(k, all);
+  });
+  conLog('Hub renamed to ' + hubLink.name + ' (the Connect list shows the new name after the hub restarts)\n', 'sys');
+}
+
+// A program started. From the hub's own buttons (no ▶ just before): a new run log. On LEGO the slot on the hub's
+// display says which program it is; if it isn't the one ▶ sent last, its block names and error lines are unknown.
+function hubStarted() {
+  if (HubLog.armed) { HubLog.started(); return; }
+  let name, same = lastRunKey !== null;
+  if (hubLink.kind === 'lego') {
+    const slot = hubLink.selectedSlot(lastSlot(hubLink)), rec = hubRecord(hubLink)[slot];
+    same = !!rec && rec.id === lastRunKey;
+    name = rec ? rec.name : 'slot ' + slot;
+  }
+  if (!same) { lastRunCode = ''; lastRunPy = false; RunView.stop(); }
+  HubLog.started(name, same);
+}
+
+// hubLink is whichever link connected last (HubLink for Pybricks, SpikeLink for LEGO, spikelink.js)
+const hubEvents = {
   onState: (h) => {
+    if (h.connected) hubLink = h; else if (h !== hubLink) return;   // a link that was replaced already
     $('connectBtn').classList.toggle('on', h.connected);
     $('playBtn').disabled = !h.connected;
     $('stopBtn').disabled = !h.connected;
     $('connectLabel').textContent = h.connected ? h.name : 'Connect';
-    if (h.connected && h.fw && typeof PyAssist !== 'undefined') PyAssist.setFirmware(h.fw);   // flags names this firmware doesn't have
+    if (h.connected && h.fw && h.kind !== 'lego' && typeof PyAssist !== 'undefined') PyAssist.setFirmware(h.fw);   // flags names this firmware doesn't have
     $('conState').textContent = h.connected ? ' connected' + (h.fw ? ' \u00B7 fw ' + h.fw : '') : '';
-    conLog(h.connected ? 'Connected to ' + h.name + (h.fw ? ' (firmware ' + h.fw + ')' : '') + '\n' : 'Disconnected\n', 'sys');
+    hubLabel(h);
+    conLog(h.connected ? 'Connected to ' + h.name + (h.fw ? ' (' + (h.kind === 'lego' ? 'LEGO ' : '') + 'firmware ' + h.fw + ')' : '') + '\n' : 'Disconnected\n', 'sys');
     if (!h.connected) { Diag.lost(); RobotPorts.lost(); RunView.finish(); } else Diag.ui();
+    Firmware.setConnected(h.connected ? h.kind : null);   // toolbox, warnings and Learn follow the hub
+    if (h.connected) Setup.connected(h);                    // "this hub runs other firmware" (setup.js)
+    if (typeof Tutorial !== 'undefined') Tutorial.update(); // steps that wait for a connected hub
   },
+  onChange: (h) => {   // LEGO: battery, the slot on the hub's display or picker, or a new hub name
+    if (h !== hubLink) return;
+    hubLabel(h);
+    $('connectLabel').textContent = h.connected ? h.name : 'Connect';
+  },
+  onDevices: (h) => Diag.devices(h),   // LEGO device notifications (live view)
   onStatus: (f) => Diag.status(f),
   onOutput: (t) => { hubText(t); hubWatch(t); },
   onRunning: (r) => {
     if (Diag.running(r) || RobotPorts.running(r)) return;   // live view or autoconfigure, not a program run
-    if (r) { HubLog.started(); conLog('[program started]\n', 'sys'); }
+    if (r) { hubStarted(); conLog('[program started]\n', 'sys'); }
     else {
       hubFlush(); conLog('[program finished]\n', 'sys'); HubLog.finished(); RunView.finish();
       const rep = RobotPorts.takeReport();   // the port check stopped the run
       if (rep) portMismatch(rep);
     }
   }
-});
+};
+let hubLink = new HubLink(hubEvents);   // not connected yet; onState swaps in the link that connects
 
 Diag.init();
 
 $('connectBtn').onclick = async () => {
   if (hubLink.connected) { hubLink.disconnect(); return; }
-  try { await hubLink.connect(); }
+  try { await connectAny(hubEvents); }
   catch (e) { if (e.name !== 'NotFoundError') conLog('Connect failed: ' + e.message + '\n', 'err'); }
 };
 
@@ -729,6 +885,22 @@ async function extraModules(code, given) {
   return out;
 }
 
+// LEGO firmware (firmware.js): explain what this program uses that the hub can't do, and select it.
+// Returns false when ▶ has to stop; warn-only items are just reported.
+function firmwareCheck(py, code) {
+  const found = py ? Firmware.pyIssues(code) : Firmware.issues(ws);
+  found.filter(f => f.d.level !== 'stop').forEach(f => conLog('Warning: ' + f.d.text + '\n', 'err'));
+  const stop = found.filter(f => f.d.level === 'stop');
+  if (!stop.length) return true;
+  const n = (f) => f.blocks ? ' (' + f.blocks.length + ' block' + (f.blocks.length > 1 ? 's' : '') + ')' : '';
+  conLog('This program can’t run on LEGO firmware:\n' +
+    stop.map(f => Diagnose.format({msg:f.d.text + n(f), hint:f.d.hint, line:f.line}, code)).join(''), 'err');
+  const b = stop[0].blocks && stop[0].blocks[0];
+  if (b) { ws.centerOnBlock(b.id); b.select(); }
+  if (py && $('pyText').editor) $('pyText').editor.mark(stop[0].line, stop[0].d.text, stop[0].d.hint);
+  return false;
+}
+
 // opts.noCheck: run without the robot setup check (chosen after it found other devices)
 async function runProgram(opts) {
   opts = opts || {};
@@ -744,23 +916,32 @@ async function runProgram(opts) {
     else { code = generatePybricks(ws, {log:AppSettings.get('run.blockLog', true)}); given = window.__genModules || {}; }
     // A new run log starts here, so the warnings and compile messages are in it too
     HubLog.startRun(cur ? cur.name : 'program', py ? [] : window.__genLogMap);
+    lastRunKey = progKey();
     if (!py && cur && window.__genLogMap.length > 1) RunView.start(cur.id, code, window.__genLogMap, window.__genDrivePorts);
     else RunView.stop();
     if (!py) (window.__genWarnings || []).forEach(w => conLog('Warning: ' + w + '\n', 'err'));
-    // Robot setup check (robot.js): the first line imports _portcheck, which stops before anything moves if a port has another device
-    const check = opts.noCheck ? '' : RobotPorts.checkSource();
+    if (hubLink.kind === 'lego' && !firmwareCheck(py, code)) { RunView.stop(); $('playBtn').disabled = false; return; }
+    // Robot setup check (robot.js): the first line imports _portcheck, which stops before anything moves if a port has another device.
+    // LEGO hubs are checked here from device notifications instead, before anything is uploaded.
+    const lego = hubLink.kind === 'lego';
+    const legoRep = lego && !opts.noCheck ? await RobotPorts.legoCheck() : null;
+    if (legoRep) { RunView.stop(); $('playBtn').disabled = false; portMismatch(legoRep); return; }
+    const check = opts.noCheck || lego ? '' : RobotPorts.checkSource();
     if (check) code = RobotPorts.withCheck(code);
     lastRunCode = code; lastRunPy = py;
     conLog('Compiling...\n', 'sys');
-    const mpy = await compilePy(code);
+    const mpy = await compilePy(code);   // LEGO too, so compile errors are explained the same way
     const mods = await extraModules(code, given);
-    if (check) {
-      if (!moduleMpy.has(check)) moduleMpy.set(check, await compilePy(check, '_portcheck.py'));
-      mods.push({name:'_portcheck', mpy:moduleMpy.get(check)});
+    if (lego) { if (!await runOnLego(code, given)) RunView.stop(); }
+    else {
+      if (check) {
+        if (!moduleMpy.has(check)) moduleMpy.set(check, await compilePy(check, '_portcheck.py'));
+        mods.push({name:'_portcheck', mpy:moduleMpy.get(check)});
+      }
+      conLog('Uploading ' + mods.reduce((n, m) => n + m.mpy.length, mpy.length) + ' bytes' +
+        (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + '...\n', 'sys');
+      await hubLink.downloadAndRun(mpy, null, mods);
     }
-    conLog('Uploading ' + mods.reduce((n, m) => n + m.mpy.length, mpy.length) + ' bytes' +
-      (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + '...\n', 'sys');
-    await hubLink.downloadAndRun(mpy, null, mods);
   } catch (e) {
     // Compiler errors: what, where (with the line of code) and how to fix it, plus the compiler's own words
     if (/^Compile error/.test(e.message)) {
@@ -774,11 +955,60 @@ async function runProgram(opts) {
 }
 $('playBtn').onclick = () => runProgram();
 
-// The hub has other devices than the robot setup says: offer to change the setup to them
-async function portMismatch(rep) {
+// LEGO hubs get program.py, the shim and each module as its own file (spiketarget.js),
+// in the slot picker's slot. Line numbers stay the editor's, so tracebacks need no offset.
+// Returns false when the user chose not to replace another app program in that slot.
+async function runOnLego(code, given) {
+  const {files} = await SpikeTarget.build(code, await HubModules.forCode(code, given));
+  const prog = files.pop(), mods = files.map(f => ({name:f.name.replace(/\.py$/, ''), text:f.text}));
+  const slot = hubLink.selectedSlot(lastSlot(hubLink)), size = (t) => new TextEncoder().encode(t).length;
+  const had = hubRecord(hubLink)[slot];
+  if (had && had.id !== progKey() && AppSettings.get('hub.askReplace', true)) {
+    const p = Projects.get(had.id), was = p ? p.name : had.name;
+    const v = await Dialogs.choice('Replace “' + was + '” in slot ' + slot + '?',
+      'Slot ' + slot + ' on ' + hubLink.name + ' has “' + was + '” in it (sent ' + ago(had.t) + ').\n' +
+      'To keep it, choose another slot with the slot picker or the hub’s buttons, then press ▶ again.', [
+        {value:'yes', label:'Replace it with “' + (cur ? cur.name : 'this program') + '”'},
+        {value:'always', label:'Replace it, and don’t ask again'},
+        {value:'no', label:'Cancel'}]);
+    if (v === 'always') AppSettings.set('hub.askReplace', false);
+    if (v !== 'yes' && v !== 'always') { conLog('Not run: slot ' + slot + ' still has “' + was + '”.\n', 'sys'); return false; }
+  }
+  // The hub compiles every .py file on each start (about 1 s for the helper and fll_paths), so the modules go
+  // compiled. program.py stays source: it runs as __main__ and its error lines and messages stay the same.
+  if (AppSettings.get('hub.legoMpy', true)) for (const m of mods) {
+    if (!moduleMpy.has(m.text)) {
+      try { moduleMpy.set(m.text, await compilePy(m.text, m.name + '.py')); }
+      catch (e) { continue; }   // sent as source: the hub reports the error with its line
+    }
+    m.mpy = moduleMpy.get(m.text);
+  }
+  conLog('Uploading ' + mods.reduce((n, m) => n + (m.mpy ? m.mpy.length : size(m.text)), size(prog.text)) + ' bytes' +
+    (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + ' → slot ' + slot + '...\n', 'sys');
+  await hubLink.downloadAndRun(prog.text, null, mods, slot);
+  rememberSlot(hubLink, slot);
+  hubLabel(hubLink);
+  if (typeof Tutorial !== 'undefined') Tutorial.update();   // steps that wait for a program in a slot (H.slots)
+  return true;
+}
+
+// The hub has other devices than the robot setup says: offer to change the setup to them.
+// onlyCheck: asked from setup.js "Check the robot setup", with no program run
+async function portMismatch(rep, onlyCheck) {
   const diff = RobotPorts.differences(rep);
   if (!diff.length) return;
   const one = diff.length === 1, which = one ? 'port ' + diff[0].p : 'these ports';
+  if (onlyCheck) {
+    const v = await Dialogs.choice('Check the ports',
+      'It appears that ' + (one ? 'a port is' : 'some ports are') + ' not what you configured.\n\n' +
+      diff.map(d => '• ' + d.text).join('\n') + '\n\nDo you want to change ' + which + ' to what the hub detects?', [
+        {value:'fix', label:'Yes, change ' + which + ' to what the hub detects'},
+        {value:'keep', label:'No, keep my setup'},
+        {value:'setup', label:'Open robot setup…'}]);
+    if (v === 'fix') RobotPorts.adopt(rep);
+    else if (v === 'setup') RobotPorts.dialog();
+    return;
+  }
   conLog('Stopped before the program started, the ports don’t match the robot setup:\n' + diff.map(d => '  ' + d.text + '\n').join(''), 'err');
   const v = await Dialogs.choice('Check the ports',
     'It appears that ' + (one ? 'a port is' : 'some ports are') + ' not what you configured, so the program was stopped before anything moved.\n\n' +
@@ -808,6 +1038,13 @@ function downloadModules(code, given) {
     setTimeout(() => download(n + '.py', m[n], 'text/x-python'), 400 * (i + 1))))
     .catch(e => conLog(e.message + '\n', 'err'));
 }
+// LEGO firmware: one .py with the shim and modules in it, for the SPIKE App (spiketarget.js)
+async function downloadForSpike(name, code, given) {
+  try { download(safeName(name) + '-spike.py', await SpikeTarget.bundle(code, await HubModules.forCode(code, given), name), 'text/x-python'); }
+  catch (e) { conLog('Download for SPIKE App failed: ' + e.message + '\n', 'err'); }
+}
+$('spikeDlBtn').hidden = !Firmware.on;
+$('spikeDlBtn').onclick = () => downloadForSpike($('projectName').value, lastCode, window.__genModules);
 
 
 // ---------------- start: main menu ----------------
@@ -817,6 +1054,7 @@ if (AppSettings.get('home.openLast', false)) {
   const last = Projects.list().sort((a, b) => b.modified - a.modified)[0];
   if (last) openProject(last.id);
 }
+Setup.first();   // first visit in this browser (only with LEGO support on, setup.js)
 
 // ---------------- autosave folder ----------------
 function folderUI(f) {

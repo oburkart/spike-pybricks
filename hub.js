@@ -16,6 +16,7 @@ const u32 = (n) => [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255
 class HubLink {
   constructor(h) {
     this.h = h || {};
+    this.kind = 'pybricks';
     this.device = null; this.cmd = null;
     this.connected = false; this.running = false;
     this.maxChar = 20; this.flags = 0; this.maxProg = 0;
@@ -28,8 +29,13 @@ class HubLink {
     const device = await navigator.bluetooth.requestDevice({
       filters:[{services:[PB.SERVICE]}], optionalServices:[PB.DI]
     });
+    return this.attach(device);
+  }
+
+  // A device already chosen (connectAny in spikelink.js passes the GATT server it opened)
+  async attach(device, server) {
     device.addEventListener('gattserverdisconnected', () => this._lost());
-    const server = await device.gatt.connect();
+    server = server || await device.gatt.connect();
     const svc = await server.getPrimaryService(PB.SERVICE);
     this.cmd = await svc.getCharacteristic(PB.CMD);
 

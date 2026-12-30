@@ -1,7 +1,9 @@
 /* Live hub diagnostics: a small program on the hub finds what is plugged into each port and prints its readings
    about 10 times a second as "@@D ..." lines (app.js passes them here instead of to the console). The popout shows
    them and sends commands back over stdin (nudge a motor, reset an angle or the heading, rescan the ports).
-   Only one program runs on the hub at a time, so live view stops when you press ▶, and starting it stops a program. */
+   Only one program runs on the hub at a time, so live view stops when you press ▶, and starting it stops a program.
+   LEGO hubs send their readings in device notifications (spikelink.js) without a program, so the same cards are
+   live straight away. Readings the notifications don't have show "—", and the stdin buttons are left out. */
 const DIAG_PY = [
   'from pybricks.hubs import PrimeHub',
   'from pybricks.pupdevices import Motor, ColorSensor, UltrasonicSensor, ForceSensor, ColorDistanceSensor',
@@ -131,17 +133,22 @@ const Diag = (() => {
   // Rough charge from the voltage of the 2-cell SPIKE battery (about 6.8 V empty, 8.3 V full)
   const pct = (mv) => Math.max(0, Math.min(100, Math.round((mv - 6800) / 15)));
 
+  const lego = () => hubLink.connected && hubLink.kind === 'lego';
+
   function msg(t) { $('diagMsg').textContent = t; }
   function ui() {
+    const lg = lego();
+    ['diagRun', 'diagHeading', 'diagScan'].forEach(id => { $(id).hidden = lg; });
     $('diagRun').textContent = state === 'off' ? 'Start live view' : 'Stop live view';
     $('diagRun').disabled = !hubLink.connected;
-    $('diagBody').classList.toggle('stale', state !== 'on');
+    $('diagBody').classList.toggle('stale', lg ? !hubLink.snap : state !== 'on');
     if (!hubLink.connected) msg('Connect the hub first.');
+    else if (lg) msg('Live. LEGO hubs send these without a program, so nothing on the hub is stopped.');
     else if (state === 'off') msg('Starting live view stops the program on the hub.');
   }
 
   async function start() {
-    if (!hubLink.connected) return;
+    if (!hubLink.connected || lego()) return;
     state = 'starting'; ui(); msg('Starting...');
     try {
       if (!mpy) mpy = await compilePy(DIAG_PY, 'diag.py');
@@ -187,7 +194,44 @@ const Diag = (() => {
     } else if (k === 'd') {
       h = row('color', esc(short(v[0]))) + row('distance', v[1] + ' %') + row('reflection', v[2] + ' %') + row('ambient', v[3] + ' %');
     } else h = row('readings', 'not supported here');
-    return '<div class="dg-card' + (bad ? ' dg-alarm' : '') + '"><div class="dg-port">' + n + '</div><div class="dg-name">' + (RobotPorts.name(n) ? '<b>' + esc(RobotPorts.name(n)) + '</b> · ' : '') + esc(name) + '</div>' + h + '</div>';
+    return card(n, name, h, bad);
+  }
+  const card = (n, name, h, bad) => '<div class="dg-card' + (bad ? ' dg-alarm' : '') + '"><div class="dg-port">' + n + '</div><div class="dg-name">' +
+    (RobotPorts.name(n) ? '<b>' + esc(RobotPorts.name(n)) + '</b> · ' : '') + esc(name) + '</div>' + h + '</div>';
+  const emptyCard = (n) => '<div class="dg-card dg-empty"><div class="dg-port">' + n + '</div><div class="dg-name">nothing plugged in</div></div>';
+
+  // LEGO cards (device notification layouts in spikelink.js _onDevice). Units to check on a hub: force 0-100 is
+  // taken as decinewtons like the shim's ForceSensor, motor speed as % of top speed, IMU angles as degrees.
+  const NA = '—', FACES = ['top', 'front', 'right', 'bottom', 'back', 'left'];
+  const LCOL = ['black', 'magenta', 'violet', 'blue', 'cyan', 'cyan', 'green', 'yellow', 'orange', 'red', 'white'];
+  function legoCard(n, d) {
+    let h;
+    if (d.k === 'm') {
+      h = row('angle', d.pos + '°') + row('speed', d.speed + ' % of top speed') + row('power', Math.round(d.power / 100) + ' %') +
+        row('load', NA) + row('stalled', NA);
+    } else if (d.k === 'c') {
+      h = row('color', LCOL[d.color] || 'none') + row('reflection', NA) + row('ambient', NA) + row('hsv', NA) + row('rgb', d.rgb.join(', '));
+    } else if (d.k === 'u') {
+      h = row('distance', d.dist < 0 ? 'nothing in range' : d.dist + ' mm');
+    } else if (d.k === 'f') {
+      h = row('force', (d.force / 10).toFixed(1) + ' N') + row('pressed', d.pressed ? 'yes' : 'no') + row('travel', NA);
+    } else h = row('readings', 'not supported here');
+    return card(n, NAMES[d.id] || 'device (id ' + d.id + ')', h, false);
+  }
+  // Called by app.js for every device notification; draws only while the popout is open
+  function devices(h) {
+    if (h !== hubLink || $('diag').hidden || !h.snap) return;
+    const now = Date.now();
+    if (now - last < 90) return;
+    last = now;
+    const s = h.snap, i = s.imu;
+    $('diagBody').classList.remove('stale');
+    $('diagHub').innerHTML =
+      row('battery', s.battery != null ? '≈' + s.battery + ' %' : NA, s.battery != null && s.battery < 15 ? 'dg-bad' : '') +
+      row('current', NA) + row('charger', NA) +
+      row('heading', i ? -i.yaw + '°' : NA) + row('tilt', i ? 'pitch ' + i.pitch + '°, roll ' + i.roll + '°' : NA) +
+      row('moving', NA) + row('top side', i ? FACES[i.up] || NA : NA) + row('buttons', NA) + row('running for', NA);
+    $('diagPorts').innerHTML = 'ABCDEF'.split('').map(n => s.ports[n] ? legoCard(n, s.ports[n]) : emptyCard(n)).join('');
   }
   function data(line) {
     if (state !== 'on') return;
@@ -205,14 +249,15 @@ const Diag = (() => {
       row('buttons', btn ? esc(btn.split(' ').map(short).join(', ')) : 'none') + row('running for', (t / 1000).toFixed(1) + ' s');
     const seen = {};
     (ports ? ports.split(';') : []).forEach(p => { const [n, k, id, v] = p.split('~'); seen[n] = portCard(n, k, +id, (v || '').split(',')); });
-    $('diagPorts').innerHTML = 'ABCDEF'.split('').map(n => seen[n] ||
-      '<div class="dg-card dg-empty"><div class="dg-port">' + n + '</div><div class="dg-name">nothing plugged in</div></div>').join('');
+    $('diagPorts').innerHTML = 'ABCDEF'.split('').map(n => seen[n] || emptyCard(n)).join('');
   }
 
   // ---------- popout ----------
   function init() {
-    $('diagBtn').onclick = () => { $('diag').hidden = !$('diag').hidden; ui(); };
-    $('diagClose').onclick = () => { $('diag').hidden = true; };
+    // LEGO: notifications come faster (100 ms) while the popout is open, else every 250 ms for the slot and battery
+    const rate = () => { if (lego()) hubLink.subscribe($('diag').hidden ? 250 : 100).catch(() => {}); };
+    $('diagBtn').onclick = () => { $('diag').hidden = !$('diag').hidden; ui(); rate(); last = 0; if (lego()) devices(hubLink); };
+    $('diagClose').onclick = () => { $('diag').hidden = true; rate(); };
     $('diagRun').onclick = () => state === 'off' ? start() : stop();
     $('diagHeading').onclick = () => send('h');
     $('diagScan').onclick = () => send('r');
@@ -236,5 +281,5 @@ const Diag = (() => {
     ui();
   }
 
-  return {init, data, running, lost, status, ui, get active() { return state !== 'off'; }};
+  return {init, data, devices, running, lost, status, ui, get active() { return state !== 'off'; }};
 })();

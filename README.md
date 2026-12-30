@@ -2,19 +2,37 @@
 
 # Blocks to Pybricks (SPIKE Prime): coach's guide
 
-A block editor in the browser, in the style of the LEGO SPIKE app, for robots running **Pybricks**.
-Students build with blocks (or write Python), and the site turns the program into Pybricks Python and
-sends it to the hub over Bluetooth. Nothing needs installing on the students' computers.
+A block editor in the browser, in the style of the LEGO SPIKE app, for SPIKE Prime robots running
+**Pybricks** or the **LEGO firmware** (the one the SPIKE App 3 uses). Students build with blocks (or write
+Python), and the site turns the program into Pybricks Python and sends it to the hub over Bluetooth.
+Nothing needs installing on the students' computers.
+
+> **LEGO firmware support is new.** It is on by default. To turn it off, add `?lego=0` to the link
+> (`https://…/index.html?lego=0`): the app then works with Pybricks hubs only, exactly as before.
 
 ---
 
 ## Before the season
 
-### 1. Put Pybricks on every hub
-The hubs need the **Pybricks firmware** instead of the LEGO firmware. Install it from
-[code.pybricks.com](https://code.pybricks.com) (connect the hub, then follow "Install Pybricks firmware").
-The Pybricks site also explains how to put the LEGO firmware back if a hub needs the SPIKE app again.
-Give each hub its own name while installing ("Team 3 robot", ...): the Connect list shows these names.
+### 1. Choose the firmware for each hub
+Programs run on either firmware, and a team can mix them. The app finds out which one a hub has when it
+connects. Students never choose a mode.
+
+| | Pybricks | LEGO (SPIKE App 3) |
+|---|---|---|
+| Install / update | [code.pybricks.com](https://code.pybricks.com): connect the hub, then "Install Pybricks firmware" | [the SPIKE App 3](https://spike.legoeducation.com): connect the hub and let it update |
+| Hub name | Set while installing Pybricks | **hub programs → Rename hub…** in the app (or the SPIKE App) |
+| Blocks | All of them | All except the Xbox controller, set stop button, center/Bluetooth button, battery voltage and motor load. These are hidden from the toolbox. |
+| Programs kept on the hub | The last one sent | 20 slots: ▶ puts the program in the slot shown in the slot picker |
+| Also works with the SPIKE App lessons | No (put the LEGO firmware back first) | Yes |
+
+Either is fine for FLL. Pybricks has every block. LEGO firmware keeps several missions on the hub and
+needs no reinstalling if the team also uses the SPIKE App. Give each hub its own name ("Team 3 robot",
+...), because the Connect list shows these names.
+
+On first use the app shows a short setup (which firmware the hubs have, the team name, the robot's
+ports). Learn → **Getting started** has the same for students: *Pick your firmware*, *Connect your hub*
+and *What's different on LEGO firmware*.
 
 ### 2. Check the computers
 - **Chrome or Edge** on Windows, Mac, Linux or a Chromebook. Safari, Firefox and iPads can't do Web
@@ -64,6 +82,8 @@ Control, Sensors, Operators, Variables & My Blocks, Pybricks, Paths, ...). Each 
 program and a coach card that checks the blocks as students build: **Next** unlocks when the step is done.
 Every step has a short part for beginners and a **More detail** part for experienced students. Progress is
 kept per browser. The tutorial texts are in `tutorials.js` if you want to change them.
+With a LEGO hub, tutorials for blocks it can't run are hidden, steps get a short yellow **LEGO firmware**
+note where something works differently, and the **Competition** section adds *Missions in hub slots*.
 
 ### Building
 - Blocks are grouped like in the SPIKE app (Motors, Movement, Light, Sound, Events, Control, Sensors,
@@ -104,6 +124,18 @@ kept per browser. The tutorial texts are in `tutorials.js` if you want to change
 3. The **Hub console** shows what the program prints. When something goes wrong, it explains the error
    in plain words and points at the line of code.
 
+On a **LEGO hub**, the console header also shows the **slot picker** (`slot ◀ 3 ▶`), the battery % and
+**hub programs**:
+- ▶ puts the program in the picker's slot and runs it. The picker follows the hub's left/right buttons,
+  and its own ◀ ▶ can choose an empty slot (the hub's buttons skip empty ones). If the slot holds a
+  different program from this app, ▶ asks before replacing it.
+- **hub programs** lists what ▶ put in each slot: run one, clear one, or rename the hub. At the table,
+  students pick the slot on the hub and start it with the center button, with no laptop.
+- The center button always stops a program, and driving uses the app's own gyro control, so turns can
+  land a degree or two differently than on Pybricks.
+- A program with blocks the hub can't run gets ⚠ warnings, and ▶ explains what to change.
+- **⋮ > Download for SPIKE App** (home page) makes one `.py` to paste into the SPIKE App.
+
 ### Moving towards Python
 - **</>** opens the Python panel: the program as Pybricks Python, live. Students can edit the text and
   press *Apply to blocks*, or type one line of Python to add it as a block.
@@ -119,7 +151,9 @@ choose which variables, lists and My Blocks other programs may use. This lets a 
 ### Settings (⚙, top right)
 Team name on the home page, cards or list, sort order, program previews, open the last program at
 start, backup reminder, grid and snapping, starting zoom, open the Python panel automatically, clear
-the console on every run, and the formula block options. Settings are kept per browser.
+the console on every run, the block log, and the formula block options. With LEGO support on, also the
+firmware to assume before a hub connects, and whether ▶ asks before replacing a program in a slot.
+Settings are kept per browser.
 
 ---
 
@@ -127,12 +161,19 @@ the console on every run, and the formula block options. Settings are kept per b
 
 | Problem | Try |
 |---|---|
-| Hub isn't in the Connect list | Hub switched on and not connected to another computer or app? Bluetooth on? Pybricks firmware installed? |
+| Hub isn't in the Connect list | Hub switched on and not connected to another computer or app? Bluetooth on? LEGO hubs don't show up if the link has `?lego=0` |
+| LEGO hub connects, then "The hub did not answer" | Close the SPIKE App on **every** device (phones and tablets too), restart the hub, then connect again |
+| An old LEGO hub (SPIKE App 2, Robot Inventor) isn't found | Update it in the SPIKE App 3, or install Pybricks |
+| Blocks are missing from the toolbox | The connected hub runs LEGO firmware, which can't run them. Connect a Pybricks hub to get them back. Customize can't show them on LEGO |
+| ▶ stops before uploading, on a LEGO hub | The program uses a block the LEGO hub can't run (it has a ⚠). The console says which and selects it. Take it out, or run on a Pybricks hub |
+| ▶ put the program in the wrong slot (LEGO) | Check the slot picker next to the hub name before pressing ▶. **hub programs** shows what is in each slot |
+| "The hub ran out of memory" (LEGO) | The LEGO hub compiles the program itself. Switch off the block log (Settings → Hub), or split the program |
 | "Web Bluetooth is not available" | Use Chrome or Edge, through the https link |
 | A team doesn't have the latest version | Compare the **Version** at the bottom of the home page with yours; press **Ctrl + F5** (Mac: Cmd + Shift + R) |
 | Programs disappeared | Same computer, same browser, same link? Otherwise *Import or restore* their latest backup |
 | "The program could not be compiled" | Read the explanation in the console; it names the line and how to fix it |
 | Robot keeps running after a crash | Press **■**, or the hub's center button |
+| Turns or path plans land differently on a LEGO hub | Learn → Paths → *Tune paths for your hub*. Tune on the hub you compete with |
 
 ---
 

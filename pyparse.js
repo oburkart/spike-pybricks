@@ -422,6 +422,9 @@ const PyBlocks = (() => {
       }
       case 'drive.stop': return [B('move_stop')];
       case 'drive.settings': return [];
+      case 'drive.use_gyro':
+        if (ar[0] && ar[0].t === 'bool') return [B('move_use_gyro', {ON:ar[0].v ? 'ON' : 'OFF'})];
+        return fail(c);
       case 'hub.display.icon': { const i = attrOf(ar[0], 'Icon'); if (i) return [B('light_icon', {ICON:i})]; return fail(c); }
       case 'hub.display.text': return [B('light_write', null, {TEXT:exprBlock(stripCast(ar[0]), c)})];
       case 'hub.display.off': return [B('light_off')];
