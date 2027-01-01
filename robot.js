@@ -121,6 +121,16 @@ const RobotPorts = (() => {
     return r;
   }
 
+  // Before Deploy (nothing runs): the report when a port differs from the setup, else null. LEGO from device
+  // notifications, BOOSTR from telemetry. Stock Pybricks can't tell without running a program, so null there
+  // (the program's own check stops it when it starts instead).
+  async function deployCheck() {
+    if (!checkSource() || !hubLink.connected) return null;
+    if (hubLink.kind === 'lego') return legoCheck();
+    if (!hubLink.boostr) return null;
+    try { const r = await boostrReport(); return differences(r).length ? r : null; } catch (e) { return null; }
+  }
+
   async function detect() {
     if (!hubLink.connected) throw new Error('Connect the hub first.');
     if (hubLink.kind === 'lego') return legoReport();
@@ -218,5 +228,5 @@ const RobotPorts = (() => {
   }
 
   return {TYPES, get, set, name, label, title, comment, kinds, options, checkSource, withCheck,
-    line, takeReport, running, lost, detect, legoCheck, differences, adopt, dialog};
+    line, takeReport, running, lost, detect, legoCheck, deployCheck, differences, adopt, dialog};
 })();

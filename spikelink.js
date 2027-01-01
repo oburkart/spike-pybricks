@@ -271,6 +271,12 @@ class SpikeLink {
   // modules go into the same slot as their own files, so the program can import them: {name, text} as name.py,
   // or {name, mpy} (compiled in the browser, so the hub doesn't compile it on every start) as name.mpy.
   async downloadAndRun(program, onProgress, modules, slot) {
+    slot = slot != null ? slot : this.selectedSlot();
+    await this.download(program, onProgress, modules, slot);
+    await this.startSlot(slot);
+  }
+  // Only send it (Deploy, mission plan): the slot keeps it, and the hub's buttons start it
+  async download(program, onProgress, modules, slot) {
     if (!this.connected) throw new Error('Hub is not connected.');
     if (typeof program !== 'string') throw new Error('This only works on a hub with Pybricks firmware for now.');
     slot = slot != null ? slot : this.selectedSlot();
@@ -283,7 +289,6 @@ class SpikeLink {
       await this._upload(slot, files[i].name, files[i].text);
       if (onProgress) onProgress((i + 1) / files.length);
     }
-    await this.startSlot(slot);
   }
 
   // Run the program that is already in a slot (Hub programs list)

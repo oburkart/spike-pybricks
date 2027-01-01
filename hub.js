@@ -153,10 +153,14 @@ class HubLink {
     }
   }
 
-  async _write(arr) {
+  // One write at a time, like SpikeLink._send: Web Bluetooth refuses a write while another is still going
+  // ("GATT operation already in progress"), e.g. a telemetry change that isn't awaited during a deploy's wipe.
+  _write(arr) {
     const data = new Uint8Array(arr);
-    if (this.cmd.writeValueWithResponse) await this.cmd.writeValueWithResponse(data);
-    else await this.cmd.writeValue(data);
+    const go = () => this.cmd.writeValueWithResponse ? this.cmd.writeValueWithResponse(data) : this.cmd.writeValue(data);
+    const p = (this._wq || Promise.resolve()).then(go, go);
+    this._wq = p.catch(() => {});   // a failed write doesn't block the next one
+    return p;
   }
 
   // Pybricks stores a run of modules: u32 LE size, zero-terminated name, mpy bytes (no padding)
@@ -259,6 +263,11 @@ class HubLink {
   // modules: [{name, mpy}] sent after __main__, so the program can import them.
   // BOOSTR: slot is where it goes (uploads go to the selected slot, so it is selected first).
   async downloadAndRun(mpy, onProgress, modules, slot) {
+    await this.download(mpy, onProgress, modules, slot);
+    await this._write(this.boostr && slot != null ? [CMD.START, slot] : [CMD.START]);
+  }
+  // Only send it (Deploy, mission plan): the hub keeps it, and its buttons start it
+  async download(mpy, onProgress, modules, slot) {
     if (!this.connected) throw new Error('Hub is not connected.');
     if (this.flags && !(this.flags & (FLAG.MPY6 | FLAG.MPY6_1)) && (this.flags & FLAG.MPY6_3))
       throw new Error('This firmware wants MicroPython ABI v6.3 programs, but this page only compiles ABI v6.');
@@ -279,6 +288,5 @@ class HubLink {
       if (onProgress) onProgress(Math.min(1, (off + part.length) / blob.length));
     }
     await this._write([CMD.META, ...u32(blob.length)]);
-    await this._write(bx ? [CMD.START, slot] : [CMD.START]);
   }
 }

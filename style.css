@@ -478,6 +478,20 @@ body.pa-open .blocklyDropDownDiv{z-index:10020}
 .rp-row input{flex:1;min-width:0}
 .rp-row select:focus,.rp-row input:focus{border-color:#0090F5}
 .rp-found{width:150px;color:#888;font-size:12px;flex:none}
+/* Competition plan (missions.js) */
+.mp-cols{display:flex;gap:14px}
+.mp-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.mp-col>b{font-size:12px;color:#555}
+.mp-list{height:300px;overflow:auto;border:1px solid #e4e4e4;border-radius:6px;background:#fafafa}
+.mp-list[data-list="plan"]{background:#f7fbff;border-color:#b8dcf7}
+.mp-row{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid #eee;background:#fff;cursor:grab}
+.mp-row.mp-drag{opacity:.4}.mp-row.mp-before{box-shadow:inset 0 3px 0 #0090F5}.mp-list.mp-at-end{box-shadow:inset 0 -3px 0 #0090F5}
+.mp-slot{width:22px;height:22px;border-radius:6px;background:#FFC800;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:12px}
+.mp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-name i{display:block;font-style:normal;font-size:11px;color:#888}
+.mp-empty{color:#999;padding:14px;text-align:center}
+#deployBtn{font-size:16px}
+#deployBtn:not(:disabled){background:#3a9b5c;color:#fff}
+#deployBtn:not(:disabled):hover{background:#2c7d48}
 .choice-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .choice-list button{padding:12px;border:1px solid #d5d5d5;background:#fff;border-radius:8px;cursor:pointer;font-size:14px;text-align:left}
 .choice-list button:hover{border-color:#0090F5;background:#f4faff}

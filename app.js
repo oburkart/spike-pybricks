@@ -660,6 +660,7 @@ function robotChanged() {
   if (typeof Panel !== 'undefined') Panel.schedule();   // the Python has the names as comments
 }
 $('robotBtn').onclick = () => RobotPorts.dialog();
+$('missionsBtn').onclick = () => { saveNow(); Missions.dialog(); };   // saved first, so the open program deploys as edited
 
 $('settingsBtn').onclick = async () => {
   const v = await Dialogs.settingsDialog(SETTINGS,
@@ -757,10 +758,12 @@ function lastSlot(h) {
   Object.keys(rec).forEach(s => { if (rec[s].id === progKey() && (best === undefined || rec[s].t > rec[best].t)) best = s; });
   return best === undefined ? undefined : Number(best);
 }
-// Returns the record's v (the program's hash, base36), which BOOSTR hubs also keep with the slot
-function rememberSlot(h, slot) {
-  const v = !cur ? '' : progVersion(cur.kind === 'py' ? $('pyText').value : Blockly.serialization.workspaces.save(ws));
-  setHubRecord(h, Object.assign({}, hubRecord(h), {[slot]: {id:progKey(), name:cur ? cur.name : 'program', v, t:Date.now()}}));
+// Returns the record's v (the program's hash, base36), which BOOSTR hubs also keep with the slot.
+// p: a saved program sent from elsewhere (Deploy, mission plan); default the open one
+function rememberSlot(h, slot, p) {
+  const v = p ? savedVersion(p) : !cur ? '' : progVersion(cur.kind === 'py' ? $('pyText').value : Blockly.serialization.workspaces.save(ws));
+  const id = p ? p.id : progKey(), name = p ? p.name : cur ? cur.name : 'program';
+  setHubRecord(h, Object.assign({}, hubRecord(h), {[slot]: {id, name, v, t:Date.now()}}));
   return v;
 }
 // Hubs with slots: LEGO firmware, and Pybricks with the BOOSTR firmware (hub.js)
@@ -831,12 +834,15 @@ async function wipeHub() {
   const n = hubLink.kind === 'lego' ? SLOTS : hubLink.slots || 25;
   if (!await Dialogs.confirmBox('Remove all programs from all ' + n + ' slots of ' + hubLink.name + '?\n' +
     'Programs from other computers or the SPIKE App are removed too. The programs in this app stay.', 'WIPE ALL')) return;
+  try { await wipeSlots(); } catch (e) { conLog('Wiping stopped: ' + e.message + '\n', 'err'); }
+}
+// No question asked (wipeHub, the mission plan's deploy). Throws when a slot can't be cleared.
+async function wipeSlots() {
+  const n = hubLink.kind === 'lego' ? SLOTS : hubLink.slots || 25;
   conLog('Wiping all slots of ' + hubLink.name + '…\n', 'sys');
-  try {
-    for (let s = 0; s < n; s++) await hubLink.clearSlot(s);
-    setHubRecord(hubLink, {});
-    conLog('All ' + n + ' slots cleared\n', 'sys');
-  } catch (e) { conLog('Wiping stopped: ' + e.message + '\n', 'err'); }
+  for (let s = 0; s < n; s++) await hubLink.clearSlot(s);
+  setHubRecord(hubLink, {});
+  conLog('All ' + n + ' slots cleared\n', 'sys');
 }
 
 // BOOSTR: which hub button stops a program (the hub remembers it, and can't tell the app what it is)
@@ -869,7 +875,9 @@ async function renameHub(name) {
 // A program started. From the hub's own buttons (no ▶ just before): a new run log. On LEGO the slot on the hub's
 // display (BOOSTR: the selected slot) says which program it is; if it isn't the one ▶ sent last, its block names
 // and error lines are unknown.
+let runByApp = false;   // the current run was started by ▶ or Hub programs → run, not by the hub's buttons
 function hubStarted() {
+  runByApp = HubLog.armed;
   if (HubLog.armed) { HubLog.started(); return; }
   let name, same = lastRunKey !== null;
   if (hasSlots(hubLink)) {
@@ -899,7 +907,7 @@ const hubEvents = {
   onState: (h) => {
     if (h.connected) hubLink = h; else if (h !== hubLink) return;   // a link that was replaced already
     $('connectBtn').classList.toggle('on', h.connected);
-    $('playBtn').disabled = !h.connected;
+    $('playBtn').disabled = $('deployBtn').disabled = !h.connected;
     $('stopBtn').disabled = !h.connected;
     $('connectLabel').textContent = h.connected ? h.name : 'Connect';
     if (h.connected && h.fw && h.kind !== 'lego' && typeof PyAssist !== 'undefined') PyAssist.setFirmware(h.fw);   // flags names this firmware doesn't have
@@ -928,7 +936,9 @@ const hubEvents = {
     else {
       hubFlush(); conLog('[program finished]\n', 'sys'); HubLog.finished(); RunView.finish();
       const rep = RobotPorts.takeReport();   // the port check stopped the run
-      if (rep) portMismatch(rep);
+      // Started from the hub (a deployed mission): only offer to fix the setup, since ▶ would run the open program
+      if (rep && !runByApp) conLog('The program started on the hub stopped before anything moved: the ports don’t match the robot setup.\n', 'err');
+      if (rep) portMismatch(rep, !runByApp);
     }
   }
 };
@@ -1057,10 +1067,19 @@ async function askReplace(slot) {
 // in the slot picker's slot. Line numbers stay the editor's, so tracebacks need no offset.
 // Returns false when the user chose not to replace another app program in that slot.
 async function runOnLego(code, given) {
+  const slot = hubLink.selectedSlot(lastSlot(hubLink));
+  if (!await askReplace(slot)) return false;
+  await legoUpload(code, given, slot, true);
+  rememberSlot(hubLink, slot);
+  hubLabel(hubLink);
+  if (typeof Tutorial !== 'undefined') Tutorial.update();   // steps that wait for a program in a slot (H.slots)
+  return true;
+}
+// The files for one slot of a LEGO hub; run: start it too (▶), else only send it (Deploy, mission plan)
+async function legoUpload(code, given, slot, run) {
   const {files} = await SpikeTarget.build(code, await HubModules.forCode(code, given));
   const prog = files.pop(), mods = files.map(f => ({name:f.name.replace(/\.py$/, ''), text:f.text}));
-  const slot = hubLink.selectedSlot(lastSlot(hubLink)), size = (t) => new TextEncoder().encode(t).length;
-  if (!await askReplace(slot)) return false;
+  const size = (t) => new TextEncoder().encode(t).length;
   // The hub compiles every .py file on each start (about 1 s for the helper and fll_paths), so the modules go
   // compiled. program.py stays source: it runs as __main__ and its error lines and messages stay the same.
   if (AppSettings.get('hub.legoMpy', true)) for (const m of mods) {
@@ -1072,12 +1091,80 @@ async function runOnLego(code, given) {
   }
   conLog('Uploading ' + mods.reduce((n, m) => n + (m.mpy ? m.mpy.length : size(m.text)), size(prog.text)) + ' bytes' +
     (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + ' → slot ' + slot + '...\n', 'sys');
-  await hubLink.downloadAndRun(prog.text, null, mods, slot);
-  rememberSlot(hubLink, slot);
-  hubLabel(hubLink);
-  if (typeof Tutorial !== 'undefined') Tutorial.update();   // steps that wait for a program in a slot (H.slots)
-  return true;
+  if (run) await hubLink.downloadAndRun(prog.text, null, mods, slot);
+  else await hubLink.download(prog.text, null, mods, slot);
 }
+
+// Put a saved program into a slot without starting it (Deploy, mission plan). slot null: stock Pybricks (one program).
+// Throws with the reason when it can't go (compile error, a block LEGO firmware can't run).
+// Pybricks hubs get the robot setup check as with ▶ (it stops the run when it starts), unless opts.noCheck.
+async function sendProgram(p, slot, opts) {
+  const py = p.kind === 'py';
+  let code = py ? p.code || '' : generateFromState(p.workspace, {log:AppSettings.get('run.blockLog', true)});
+  const given = py ? {} : window.__genModules || {};
+  if (hubLink.kind === 'lego') {
+    const stop = Firmware.pyIssues(code).filter(f => f.d.level === 'stop');
+    if (stop.length) throw new Error('“' + p.name + '” can’t run on LEGO firmware: ' + stop.map(f => f.d.title).join(', ') + '.');
+  }
+  const check = hubLink.kind === 'lego' || (opts && opts.noCheck) ? '' : RobotPorts.checkSource();
+  if (check) code = RobotPorts.withCheck(code);
+  let mpy;
+  try { mpy = await compilePy(code); }
+  catch (e) { throw new Error('“' + p.name + '” could not be compiled. Open it and press ▶ to see why.'); }
+  if (hubLink.kind === 'lego') await legoUpload(code, given, slot, false);
+  else {
+    const mods = await extraModules(code, given);
+    if (check) {
+      if (!moduleMpy.has(check)) moduleMpy.set(check, await compilePy(check, '_portcheck.py'));
+      mods.push({name:'_portcheck', mpy:moduleMpy.get(check)});
+    }
+    conLog('Uploading ' + mods.reduce((n, m) => n + m.mpy.length, mpy.length) + ' bytes' + (slot != null ? ' → slot ' + slot : '') + '...\n', 'sys');
+    await hubLink.download(mpy, null, mods, slot);
+  }
+  lastRunKey = null;   // a run started from the hub now isn't the one ▶ sent last (hubStarted)
+  if (slot == null) return;
+  const v = rememberSlot(hubLink, slot, p);
+  if (hubLink.boostr) await hubLink.setSlotMeta(slot, parseInt(v, 36) || 0, Date.now(), p.name)
+    .catch(e => conLog('Could not name slot ' + slot + ': ' + e.message + '\n', 'err'));
+}
+
+// Robot setup check before Deploy, where the hub can tell without running anything (LEGO, BOOSTR). True: go on.
+// "Keep my setup" sets opts.noCheck, so the programs' own check doesn't stop every run on this robot.
+async function deployPortCheck(opts) {
+  const rep = await RobotPorts.deployCheck();
+  if (!rep) return true;
+  const diff = RobotPorts.differences(rep), one = diff.length === 1, which = one ? 'port ' + diff[0].p : 'these ports';
+  conLog('Not sent yet, the ports don’t match the robot setup:\n' + diff.map(d => '  ' + d.text + '\n').join(''), 'err');
+  const v = await Dialogs.choice('Check the ports',
+    'It appears that ' + (one ? 'a port is' : 'some ports are') + ' not what you configured, so nothing was sent yet.\n\n' +
+    diff.map(d => '• ' + d.text).join('\n') + '\n\nDo you want to change ' + which + ' to what the hub detects?', [
+      {value:'fix', label:'Yes, change ' + which + ' to what the hub detects and deploy'},
+      {value:'keep', label:'No, keep my setup and deploy anyway'},
+      {value:'setup', label:'Open robot setup…'},
+      {value:'no', label:'Cancel'}]);
+  if (v === 'fix') { RobotPorts.adopt(rep); return true; }
+  if (v === 'keep') { opts.noCheck = true; return true; }
+  if (v === 'setup') RobotPorts.dialog();
+  return false;
+}
+
+// Deploy (next to live): the open program goes into the slot picker's slot (stock Pybricks: the hub's one program), not started
+async function deployProgram() {
+  if (!hubLink.connected || !cur) return;
+  saveNow();
+  const slot = hasSlots(hubLink) ? hubLink.selectedSlot(lastSlot(hubLink)) : null, opts = {};
+  if (slot != null && !await askReplace(slot)) return;
+  if (!await deployPortCheck(opts)) return;
+  $('deployBtn').disabled = true;
+  try {
+    await sendProgram(Projects.get(cur.id), slot, opts);
+    conLog('Deployed “' + cur.name + '”' + (slot != null ? ' to slot ' + slot : '') + ' (not started). Start it with the hub’s buttons.\n', 'sys');
+    hubLabel(hubLink);
+    if (typeof Tutorial !== 'undefined') Tutorial.update();
+  } catch (e) { conLog(e.message + '\n', 'err'); }
+  $('deployBtn').disabled = !hubLink.connected;
+}
+$('deployBtn').onclick = deployProgram;
 
 // The hub has other devices than the robot setup says: offer to change the setup to them.
 // onlyCheck: asked from setup.js "Check the robot setup", with no program run

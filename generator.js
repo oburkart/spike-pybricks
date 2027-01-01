@@ -458,8 +458,8 @@ function generatePybricks(workspace, opts) {
 }
 
 // Generate Python for a saved (not currently open) block program
-function generateFromState(state) {
+function generateFromState(state, opts) {
   const w = new Blockly.Workspace();
-  try { Blockly.serialization.workspaces.load(state, w); return generatePybricks(w); }
+  try { Blockly.serialization.workspaces.load(state, w); return generatePybricks(w, opts); }
   finally { w.dispose(); }
 }

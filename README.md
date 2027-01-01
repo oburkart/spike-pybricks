@@ -135,6 +135,15 @@ note where something works differently. With a LEGO or BOOSTR hub, the **Competi
 2. **▶** compiles the program and runs it on the hub. **■** stops it.
 3. The **Hub console** shows what the program prints. When something goes wrong, it explains the error
    in plain words and points at the line of code.
+4. **⇡** (green, next to *live*) deploys: it sends the program to the hub **without running it** (into the
+   slot picker's slot; on stock Pybricks it becomes the hub's one program). Start it with the hub's buttons.
+
+**🏆 Competition plan** (top bar, next to Robot setup) is the list of missions a team runs at a match, in
+order. Drag programs from *Programs* into *Run order* and drag them up and down (or use + add, ▲ ▼, ✕).
+It is kept in this browser, like the robot setup. **Deploy to hub** wipes every slot of the hub, then
+puts mission 1 in slot 0, mission 2 in slot 1, and so on, without running them, and selects slot 0. At
+the table the hub's right button goes to the next mission and the center button starts it. It needs a
+hub with slots (BOOSTR or LEGO firmware).
 
 On a **BOOSTR** or **LEGO hub**, the console header also shows the **slot picker** (`slot ◀ 3 ▶`), the
 battery % and **hub programs**:
