@@ -39,6 +39,7 @@ const Firmware = (() => {
 
   const on = typeof LEGO_ON !== 'undefined' && LEGO_ON;
   let connected = null;   // kind of the connected hub ('pybricks' | 'lego'), null when none
+  let boostr = false;     // the connected hub has the BOOSTR firmware (kind 'pybricks', with slots)
   const listeners = [];
 
   // Connected hub, else the firmware this browser last used, else the one set up before (auto: nothing hidden)
@@ -49,15 +50,17 @@ const Firmware = (() => {
     return last || (exp === 'auto' ? null : exp);
   }
   const lego = () => on && current() === 'lego';
+  // The hub keeps programs in slots: LEGO firmware, or a connected BOOSTR hub
+  const slots = () => lego() || boostr;
 
-  let was = current();
+  let was = current(), wasBx = boostr;
   function changed() {
     const now = current();
-    if (now === was) return;
-    was = now;
+    if (now === was && boostr === wasBx) return;
+    was = now; wasBx = boostr;
     listeners.forEach(f => f(now));
   }
-  function setConnected(kind) { connected = kind || null; changed(); }
+  function setConnected(kind, bx) { connected = kind || null; boostr = !!(kind && bx); changed(); }
   // Choosing the firmware (Settings or setup) forgets the last hub's, so the choice shows until a hub connects
   if (typeof AppSettings !== 'undefined') AppSettings.onChange((k) => {
     if (k === 'hub.expect' && AppSettings.get('hub.last', null)) { AppSettings.set('hub.last', null); return; }
@@ -112,9 +115,11 @@ const Firmware = (() => {
   }
   const pyBlocked = (name) => lego() && DIFFS.some(d => d.py && d.py.includes(name));
   // Learn leaves out firmware:'pybricks' tutorials on LEGO, firmware:'lego' ones everywhere else,
-  // and firmware:'both' ones (about the two firmwares) while LEGO support is off
-  const tutorialHidden = (t) => t.firmware === 'pybricks' ? lego() : t.firmware === 'lego' ? !lego() : t.firmware === 'both' && !on;
+  // firmware:'slots' ones unless the hub has slots (LEGO or BOOSTR),
+  // and firmware:'both' ones (about the firmwares) while LEGO support is off
+  const tutorialHidden = (t) => t.firmware === 'pybricks' ? lego() : t.firmware === 'lego' ? !lego() :
+    t.firmware === 'slots' ? !slots() : t.firmware === 'both' && !on;
 
-  return {DIFFS, NOTES, on, current, lego, setConnected, onChange:(f) => listeners.push(f),
+  return {DIFFS, NOTES, on, current, lego, slots, setConnected, onChange:(f) => listeners.push(f),
     hiddenBlocks, menu, issues, pyIssues, mark, pyBlocked, tutorialHidden};
 })();

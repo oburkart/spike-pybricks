@@ -5,12 +5,18 @@
 **B**uild · **O**rganize · **O**ptimize · **S**imulate · **T**est · **R**un. The Rockets' toolset 🚀
 
 A block editor in the browser, in the style of the LEGO SPIKE app, for SPIKE Prime robots running
-**Pybricks** or the **LEGO firmware** (the one the SPIKE App 3 uses). Students build with blocks (or write
-Python), and the site turns the program into Pybricks Python and sends it to the hub over Bluetooth.
-Nothing needs installing on the students' computers.
+the **BOOSTR firmware**, **Pybricks** or the **LEGO firmware** (the one the SPIKE App 3 uses). Students build
+with blocks (or write Python), and the site turns the program into Pybricks Python and sends it to the hub
+over Bluetooth. Nothing needs installing on the students' computers.
 
-> **LEGO firmware support is new.** It is on by default. To turn it off, add `?lego=0` to the link
-> (`https://…/index.html?lego=0`): the app then works with Pybricks hubs only, exactly as before.
+> **New: the BOOSTR firmware.** BOOSTR Studio has its own Pybricks-based firmware for SPIKE Prime: 25
+> program slots, live sensor and motor view while programs run, program names on the hub, a crash report
+> for runs started on the hub, a choice of stop button, gyro calibration and saved settings for Python
+> (`kv_get`/`kv_set`). Install it from [the install page](index.html#install-boostr) (or Settings ⚙ →
+> *Install BOOSTR firmware…* in the app).
+
+> **LEGO firmware support** is on by default. To turn it off, add `?lego=0` to the link
+> (`https://…/index.html?lego=0`): the app then works with Pybricks hubs only (stock and BOOSTR).
 
 ---
 
@@ -20,17 +26,20 @@ Nothing needs installing on the students' computers.
 Programs run on either firmware, and a team can mix them. The app finds out which one a hub has when it
 connects. Students never choose a mode.
 
-| | Pybricks | LEGO (SPIKE App 3) |
-|---|---|---|
-| Install / update | [code.pybricks.com](https://code.pybricks.com): connect the hub, then "Install Pybricks firmware" | [the SPIKE App 3](https://spike.legoeducation.com): connect the hub and let it update |
-| Hub name | Set while installing Pybricks | **hub programs → Rename hub…** in the app (or the SPIKE App) |
-| Blocks | All of them | All except the Xbox controller, set stop button, center/Bluetooth button, battery voltage and motor load. These are hidden from the toolbox. |
-| Programs kept on the hub | The last one sent | 20 slots: ▶ puts the program in the slot shown in the slot picker |
-| Also works with the SPIKE App lessons | No (put the LEGO firmware back first) | Yes |
+| | BOOSTR (recommended) | Pybricks | LEGO (SPIKE App 3) |
+|---|---|---|---|
+| Install / update | In this app: Settings ⚙ → **Install BOOSTR firmware…** (Chrome or Edge, USB cable). The hub needs stock Pybricks installed once first. Connecting tells you when the site has a newer version | [code.pybricks.com](https://code.pybricks.com): connect the hub, then "Install Pybricks firmware" | [the SPIKE App 3](https://spike.legoeducation.com): connect the hub and let it update |
+| Hub name | Set while installing, or Settings ⚙ → **Rename …** / **hub programs → Rename hub…** (up to 15 letters) | Set while installing Pybricks | **hub programs → Rename hub…** in the app (or the SPIKE App) |
+| Blocks | All of them | All of them | All except the Xbox controller, set stop button, center/Bluetooth button, battery voltage and motor load. These are hidden from the toolbox. |
+| Programs kept on the hub | 25 slots, with their names: ▶ puts the program in the slot shown in the slot picker | The last one sent | 20 slots: ▶ puts the program in the slot shown in the slot picker |
+| Live view (ports and sensors) | Any time, also while a program runs | Only while no program runs (the app sends a small live-view program) | Any time, without a program |
+| Stop button | Settings ⚙ → **Stop button on …** (the hub remembers it) | The "set stop button" block | Always the center button |
+| Also works with the SPIKE App lessons | No (put the LEGO firmware back first) | No (put the LEGO firmware back first) | Yes |
 
-Either is fine for FLL. Pybricks has every block. LEGO firmware keeps several missions on the hub and
-needs no reinstalling if the team also uses the SPIKE App. Give each hub its own name ("Team 3 robot",
-...), because the Connect list shows these names.
+All three are fine for FLL. BOOSTR has every block and keeps all the missions on the hub. Stock Pybricks
+has every block too. LEGO firmware needs no reinstalling if the team also uses the SPIKE App. **Installing
+BOOSTR or Pybricks erases the programs on the hub** (not the ones in the app). Give each hub its own name
+("Team 3 robot", ...), because the Connect list shows these names.
 
 On first use the app shows a short setup (which firmware the hubs have, the team name, the robot's
 ports). Learn → **Getting started** has the same for students: *Pick your firmware*, *Connect your hub*
@@ -84,8 +93,9 @@ Control, Sensors, Operators, Variables & My Blocks, Pybricks, Paths, ...). Each 
 program and a coach card that checks the blocks as students build: **Next** unlocks when the step is done.
 Every step has a short part for beginners and a **More detail** part for experienced students. Progress is
 kept per browser. The tutorial texts are in `tutorials.js` if you want to change them.
-With a LEGO hub, tutorials for blocks it can't run are hidden, steps get a short yellow **LEGO firmware**
-note where something works differently, and the **Competition** section adds *Missions in hub slots*.
+With a LEGO hub, tutorials for blocks it can't run are hidden and steps get a short yellow **LEGO firmware**
+note where something works differently. With a LEGO or BOOSTR hub, the **Competition** section adds
+*Missions in hub slots*.
 
 ### Building
 - Blocks are grouped like in the SPIKE app (Motors, Movement, Light, Sound, Events, Control, Sensors,
@@ -126,13 +136,23 @@ note where something works differently, and the **Competition** section adds *Mi
 3. The **Hub console** shows what the program prints. When something goes wrong, it explains the error
    in plain words and points at the line of code.
 
-On a **LEGO hub**, the console header also shows the **slot picker** (`slot ◀ 3 ▶`), the battery % and
-**hub programs**:
+On a **BOOSTR** or **LEGO hub**, the console header also shows the **slot picker** (`slot ◀ 3 ▶`), the
+battery % and **hub programs**:
 - ▶ puts the program in the picker's slot and runs it. The picker follows the hub's left/right buttons,
   and its own ◀ ▶ can choose an empty slot (the hub's buttons skip empty ones). If the slot holds a
   different program from this app, ▶ asks before replacing it.
 - **hub programs** lists what ▶ put in each slot: run one, clear one, or rename the hub. At the table,
-  students pick the slot on the hub and start it with the center button, with no laptop.
+  students pick the slot on the hub and start it with the center button, with no laptop. A BOOSTR hub
+  keeps the names itself, so its list also shows programs sent from other computers.
+- **Wipe all programs on …** (Settings ⚙, or **WIPE ALL…** in hub programs) empties every slot.
+
+Only on **BOOSTR**:
+- When a program started from the hub's buttons ends with an error, the hub keeps the report. The next
+  time the app connects, the console shows it once.
+- Settings ⚙ → **Stop button on …** chooses which hub button stops a program. Live view has a
+  **calibrate gyro** button (keep the hub still).
+
+Only on **LEGO**:
 - The center button always stops a program, and driving uses the app's own gyro control, so turns can
   land a degree or two differently than on Pybricks.
 - A program with blocks the hub can't run gets ⚠ warnings, and ▶ explains what to change.
@@ -155,7 +175,8 @@ Team name on the home page, cards or list, sort order, program previews, open th
 start, backup reminder, grid and snapping, starting zoom, open the Python panel automatically, clear
 the console on every run, the block log, and the formula block options. With LEGO support on, also the
 firmware to assume before a hub connects, and whether ▶ asks before replacing a program in a slot.
-Settings are kept per browser.
+Settings are kept per browser. The list below them has **Install BOOSTR firmware…** and, with a hub
+connected, **Wipe all programs on …**, and on BOOSTR **Rename …** and **Stop button on …**.
 
 ---
 
@@ -175,6 +196,11 @@ Settings are kept per browser.
 | Programs disappeared | Same computer, same browser, same link? Otherwise *Import or restore* their latest backup |
 | "The program could not be compiled" | Read the explanation in the console; it names the line and how to fix it |
 | Robot keeps running after a crash | Press **■**, or the hub's center button |
+| **hub programs** is empty after installing BOOSTR | Installing erases the hub. Press ▶ in each mission program again (pick the slot first) |
+| Clearing a slot, wipe all or calibrate gyro doesn't work (BOOSTR) | The hub refuses these while a program runs. Press **■** or the hub's stop button, then try again |
+| Calibrate gyro fails or the heading drifts (BOOSTR) | Put the hub flat on the table and don't touch it for a few seconds while it calibrates |
+| Installing BOOSTR: the hub isn't in the USB list | Put it in update mode again (hold the Bluetooth button while plugging in the cable). On Windows, install the WinUSB driver once with Zadig (the installer explains how) |
+| Installing BOOSTR says to install stock Pybricks first | That hub has the LEGO firmware. Install Pybricks once at [code.pybricks.com](https://code.pybricks.com), then install BOOSTR |
 | Turns or path plans land differently on a LEGO hub | Learn → Paths → *Tune paths for your hub*. Tune on the hub you compete with |
 
 ---
@@ -187,3 +213,7 @@ Third-party code in `vendor/` keeps its own license (details in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)):
 - Blockly (Apache-2.0)
 - mpy-cross v6 WebAssembly build, fork of @pybricks/mpy-cross-v6 (MIT)
+
+The BOOSTR firmware in `firmware/` is a build of Pybricks (MIT) and contains BTstack, whose licence
+allows only personal, non-commercial use. It is free, and may not be sold. Details in
+[firmware/NOTICES.md](firmware/NOTICES.md).

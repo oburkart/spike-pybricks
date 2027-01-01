@@ -28,8 +28,9 @@ const TutorialData = (() => {
   // Firmware checks (block and Python tutorials): a hub of this kind ('pybricks' | 'lego', or any) is connected;
   // the slots of the connected LEGO hub that ▶ has filled with the open program
   H.firmware = (kind) => typeof hubLink !== 'undefined' && hubLink.connected && (!kind || hubLink.kind === kind);
+  H.slotHub = () => H.firmware() && (hubLink.kind === 'lego' || !!hubLink.boostr);   // LEGO or BOOSTR: has slots
   H.slots = () => {
-    if (!H.firmware('lego')) return [];
+    if (!H.slotHub()) return [];
     const rec = hubRecord(hubLink);
     return Object.keys(rec).filter(s => rec[s].id === progKey()).map(Number);
   };
@@ -159,11 +160,11 @@ const TutorialData = (() => {
       done('You know the differences. <b>Missions in hub slots</b> (Competition) shows how to use the slots.')
     ]});
 
-  const tSlots = (py) => ({id:tid(py, 'fw-slots'), title:'Missions in hub slots', icon:'🗂️', minutes:8, level:'Intermediate', firmware:'lego',
+  const tSlots = (py) => ({id:tid(py, 'fw-slots'), title:'Missions in hub slots', icon:'🗂️', minutes:8, level:'Intermediate', firmware:'slots',
     start:py ? PY_START : undefined, summary:'Put missions in slots and start them from the hub, without the laptop.',
     steps:[
       {title:'Missions on the hub',
-       text:'A LEGO hub keeps 20 programs, one in each slot (0 to 19). Put each mission in its own slot and start it from the hub, no laptop needed.'},
+       text:'Your hub keeps one program in each slot: 20 on a LEGO hub (0 to 19), 25 on a BOOSTR hub (0 to 24). Put each mission in its own slot and start it from the hub, no laptop needed.'},
       py ? {title:'A tiny mission',
         text:'Add a beep, so you hear the mission start:' + pre('hub.speaker.beep()'),
         check:() => P.has(/hub\.speaker\.beep\(/), hint:'Add <code>hub.speaker.beep()</code>.'}
@@ -172,20 +173,20 @@ const TutorialData = (() => {
         check:() => H.has('sound_beep'), hint:'Add <b>play beep</b>.'},
       {title:'Pick a slot',
        text:'Connect your hub. Then use ◀ ▶ in the slot picker next to the hub name to choose an empty slot, like 5.',
-       target:() => H.firmware('lego') ? '#slotPick' : '#connectBtn',
+       target:() => H.slotHub() ? '#slotPick' : '#connectBtn',
        more:'The hub\'s own left and right buttons only go through slots that hold a program, so the picker is how a new mission gets a fresh slot.'},
       {title:'Send it',
        text:'Press <b>▶</b>. The console says <b>→ slot 5</b> and the program runs.',
-       target:'#playBtn', check:() => H.slots().length >= 1, hint:'Connect a LEGO hub and press <b>▶</b>.'},
+       target:'#playBtn', check:() => H.slots().length >= 1, hint:'Connect a LEGO or BOOSTR hub and press <b>▶</b>.'},
       {title:'A second slot',
        text:'Choose another slot with the slot picker and press <b>▶</b> again.',
        target:'#slotPick', check:() => H.slots().length >= 2, hint:'Pick a different slot, then press <b>▶</b>.',
        more:'In a real competition each slot holds a different mission program. If a slot already holds another app program, ▶ asks before replacing it.'},
       {title:'Hub programs',
        text:'Click <b>hub programs</b>. It lists what ▶ put in each slot, and says when a program changed since it was sent.',
-       target:'#hubProgs', more:'<b>use slot</b> sets the slot picker, <b>run</b> starts that slot. Slots filled from another computer or the SPIKE App don\'t show.'},
+       target:'#hubProgs', more:'<b>use slot</b> sets the slot picker, <b>run</b> starts that slot. On a LEGO hub, slots filled from another computer or the SPIKE App don\'t show. A BOOSTR hub keeps the names itself, so they do.'},
       {title:'Run it from the hub',
-       text:'Disconnect, or close the laptop. On the hub, press left or right to pick the slot, then the center button to start. The center button stops it again.'},
+       text:'Disconnect, or close the laptop. On the hub, press left or right to pick the slot, then the center button to start. The stop button stops it again (on a LEGO hub always the center button).'},
       {title:'Tidy up',
        text:'Open <b>hub programs</b> again and press <b>clear</b> on a slot you don\'t need any more.',
        target:'#hubProgs'},
@@ -204,7 +205,7 @@ const TutorialData = (() => {
       {title:'Run from the hub', firmware:'pybricks',
        text:'Pybricks keeps the last program you sent. Send the mission, disconnect, then press the hub\'s center button to start it.',
        more:'One program at a time: to run several missions from the hub, put them in one program and choose with the left and right buttons.'},
-      {title:'Run from the hub', firmware:'lego',
+      {title:'Run from the hub', firmware:'slots',
        text:'Send each mission to its own slot (see <b>Missions in hub slots</b>). At the table pick the slot with left and right, and start it with the center button.'},
       {title:'Switch off the block log',
        text:'Open <b>⚙ Settings</b> and, under <b>Hub</b>, switch off <b>Log every block in the console</b> for the real runs.',

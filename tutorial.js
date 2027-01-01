@@ -16,8 +16,11 @@ const Tutorial = (() => {
   const nextOf = (t) => { const L = trackOf(t.py); return L[L.indexOf(t) + 1] || null; };
   // On LEGO firmware, steps marked firmware:'pybricks' are skipped, a step's lego text is added under its text,
   // and legoCheck / legoTarget / legoHint take the place of check / target / hint. Steps marked firmware:'lego' only show there.
+  // Steps marked firmware:'slots' show on hubs with slots (LEGO or BOOSTR), and then firmware:'pybricks' ones don't.
   const lego = () => typeof Firmware !== 'undefined' && Firmware.lego();
-  const stepsOf = (t) => t.steps.filter(s => !s.firmware || (s.firmware === 'lego') === lego());
+  const slots = () => typeof Firmware !== 'undefined' && Firmware.slots();
+  const stepsOf = (t) => t.steps.filter(s => !s.firmware || (s.firmware === 'slots' ? slots() :
+    s.firmware === 'pybricks' && t.steps.some(x => x.firmware === 'slots') ? !slots() : (s.firmware === 'lego') === lego()));
   const alt = (s, k) => (lego() && s['lego' + k[0].toUpperCase() + k.slice(1)]) || s[k];
   const LEVEL = {Beginner:'lv-b', Intermediate:'lv-i', Advanced:'lv-a'};
 

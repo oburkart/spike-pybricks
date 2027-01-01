@@ -538,9 +538,10 @@ $('backupBtn').onclick = $('backupNow').onclick = backupAll;
 $('backupLater').onclick = () => { AppSettings.set('backup.snooze', Date.now() + 3 * 86400000); renderHome(); };
 $('appVersion').textContent = 'BOOSTR Studio · Made for FLL team 39846, the ROCKETS 🚀 · Version ' + (typeof APP_BUILD !== 'undefined' ? APP_BUILD : 'dev');
 // What's new: shown until dismissed (home.newsSeen holds the id of the last note closed)
-const NEWS = 'lego';
-$('newsNote').hidden = !Firmware.on || AppSettings.get('home.newsSeen', '') === NEWS;
+const NEWS = 'boostr';
+$('newsNote').hidden = AppSettings.get('home.newsSeen', '') === NEWS;
 $('newsHide').onclick = () => { AppSettings.set('home.newsSeen', NEWS); $('newsNote').hidden = true; };
+$('newsInstall').onclick = (e) => { e.preventDefault(); Setup.installBoostr(); };
 
 function showMenu(row, m) {
   document.querySelectorAll('.prog-menu').forEach(x => x.remove());
@@ -906,7 +907,7 @@ const hubEvents = {
     hubLabel(h);
     conLog(h.connected ? 'Connected to ' + h.name + (h.fw ? ' (' + (h.kind === 'lego' ? 'LEGO ' : '') + 'firmware ' + h.fw + ')' : '') + '\n' : 'Disconnected\n', 'sys');
     if (!h.connected) { Diag.lost(); RobotPorts.lost(); RunView.finish(); } else Diag.ui();
-    Firmware.setConnected(h.connected ? h.kind : null);   // toolbox, warnings and Learn follow the hub
+    Firmware.setConnected(h.connected ? h.kind : null, h.boostr);   // toolbox, warnings and Learn follow the hub
     if (h.connected) Setup.connected(h);                    // "this hub runs other firmware" (setup.js)
     if (h.connected && h.boostr) checkCrash(h);             // an error from a run started on the hub
     if (h.connected) Setup.firmwareNote(h);                 // BOOSTR firmware tip or update note
@@ -1140,7 +1141,9 @@ if (AppSettings.get('home.openLast', false)) {
   const last = Projects.list().sort((a, b) => b.modified - a.modified)[0];
   if (last) openProject(last.id);
 }
-Setup.first();   // first visit in this browser (only with LEGO support on, setup.js)
+// index.html#install-boostr (the README's install link) opens the BOOSTR installer; otherwise the first-visit setup
+if (location.hash === '#install-boostr') Setup.installBoostr();
+else Setup.first();   // first visit in this browser (only with LEGO support on, setup.js)
 
 // ---------------- autosave folder ----------------
 function folderUI(f) {

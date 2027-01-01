@@ -1,13 +1,15 @@
 # Third-party notices
 
-This site is an independent project. It bundles two third-party libraries (in `vendor/`), talks to hubs
-running the Pybricks firmware, and mentions some trademarks. Details for each are below. The project's
-own code is under the MIT License, see [LICENSE.md](LICENSE.md).
+This site is an independent project. It bundles two third-party libraries (in `vendor/`), hosts the
+BOOSTR firmware (a Pybricks build, in `firmware/`), talks to hubs running Pybricks or the LEGO firmware,
+and mentions some trademarks. Details for each are below. The project's own code is under the MIT
+License, see [LICENSE.md](LICENSE.md).
 
 | Component | Where | Licence | Copyright |
 |---|---|---|---|
 | Blockly 10 (block editor) | `vendor/blockly/` | Apache License 2.0 | Google LLC |
 | mpy-cross v6 (MicroPython compiler, WebAssembly build) | `vendor/mpy-cross/` | MIT | The Pybricks Authors; Damien P. George |
+| BOOSTR firmware (Pybricks fork, runs on the hub) | `firmware/boostr-primehub-f4.zip` | MIT, plus the licences of the libraries built into it, incl. BTstack (non-commercial) | The Pybricks Authors; Damien P. George; BlueKitchen GmbH; others |
 | Pybricks firmware (runs on the hub) | not included | MIT | The Pybricks Authors |
 
 ---
@@ -46,6 +48,18 @@ Blockly is used unmodified. The custom blocks, theme and toolbox of this site ar
   service and characteristic IDs; no Pybricks source code is copied.
 - The programs the site generates call the Pybricks Python API (`pybricks.hubs`, `pybricks.pupdevices`,
   ...). Writing code that uses an API does not copy the Pybricks software.
+
+## BOOSTR firmware
+
+- `firmware/boostr-primehub-f4.zip` is a modified build of the Pybricks firmware, made for this site.
+  `flasher.js` installs it on the hub over USB. The BOOSTR changes are © 2026 Oliver Burkart (MIT).
+  It is built from https://github.com/pybricks/pybricks-micropython; the BOOSTR changes are not published yet.
+- The firmware contains MicroPython (MIT), **BTstack** (© BlueKitchen GmbH, BSD-3-Clause with a
+  non-commercial clause) and the other libraries in Pybricks' `lib/` folder. `ReadMe_OSS.txt` in the zip
+  lists them all with their licences, and [firmware/NOTICES.md](firmware/NOTICES.md) has the BTstack
+  licence in full.
+- Because of BTstack's licence, the firmware is shared **free of charge, for personal and non-commercial
+  use only**. It may not be sold or used for any commercial purpose.
 
 This project is **not made, endorsed or supported by the Pybricks authors**. "Pybricks" is used only to
 say which firmware the site works with. For help with this site, contact its maintainers, not Pybricks.
