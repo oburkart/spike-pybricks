@@ -334,8 +334,9 @@ const Dialogs = (() => {
   }
 
   // ---------- Hub programs (LEGO): what ▶ put in each slot ----------
-  // rows [{slot, name, state, sent, here}]. Resolves {act:'pick'|'run'|'clear', slot}, {act:'rename'} or null.
-  function hubPrograms(hubName, rows) {
+  // rows [{slot, name, state, sent, here}]. Resolves {act:'pick'|'run'|'clear', slot}, {act:'rename'|'wipe'} or null.
+  // note: replaces the LEGO explanation (BOOSTR hubs list every slot themselves)
+  function hubPrograms(hubName, rows, note) {
     return new Promise((resolve) => {
       const btn = (a, s, l, t) => '<button class="sp-btn" data-a="' + a + '" data-slot="' + s + '"' + (t ? ' title="' + esc(t) + '"' : '') + '>' + l + '</button>';
       const list = rows.length ? rows.map(r => '<div class="pick-row hp-row' + (r.here ? ' hp-here' : '') + '"><b class="hp-slot">' + r.slot + '</b>' +
@@ -343,9 +344,10 @@ const Dialogs = (() => {
         btn('pick', r.slot, 'use slot', 'Choose this slot in the slot picker') + btn('run', r.slot, 'run') + btn('clear', r.slot, 'clear', 'Remove it from the hub') + '</div>').join('')
         : '<div class="hp-empty">Nothing yet. Choose a slot with the hub’s buttons or the slot picker, then press ▶.</div>';
       const c = open('<div class="dlg-title">Programs on ' + esc(hubName) + '</div><button class="dlg-x" data-act="x">✕</button>' +
-        '<div class="dlg-body"><div class="dlg-msg">What ▶ put in each slot of this hub from this browser. Slots that aren’t listed are empty, ' +
-        'or hold programs from somewhere else (the SPIKE App, another computer).</div><div class="pick-list">' + list + '</div></div>' +
-        '<div class="dlg-foot"><button data-a="rename">RENAME HUB…</button><span class="vsep"></span><button data-act="x">CLOSE</button></div>');
+        '<div class="dlg-body"><div class="dlg-msg">' + (note ? esc(note) : 'What ▶ put in each slot of this hub from this browser. Slots that aren’t listed are empty, ' +
+        'or hold programs from somewhere else (the SPIKE App, another computer).') + '</div><div class="pick-list">' + list + '</div></div>' +
+        '<div class="dlg-foot"><button data-a="rename">RENAME HUB…</button><button data-a="wipe" title="Remove the programs from every slot of this hub">WIPE ALL…</button>' +
+        '<span class="vsep"></span><button data-act="x">CLOSE</button></div>');
       c.addEventListener('click', (e) => {
         const t = e.target.dataset || {};
         if (t.act === 'x') { close(); resolve(null); return; }

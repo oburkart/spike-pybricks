@@ -3,7 +3,9 @@
    them and sends commands back over stdin (nudge a motor, reset an angle or the heading, rescan the ports).
    Only one program runs on the hub at a time, so live view stops when you press ▶, and starting it stops a program.
    LEGO hubs send their readings in device notifications (spikelink.js) without a program, so the same cards are
-   live straight away. Readings the notifications don't have show "—", and the stdin buttons are left out. */
+   live straight away. Readings the notifications don't have show "—", and the stdin buttons are left out.
+   The BOOSTR firmware (a Pybricks fork, hub.js) sends every reading itself, even while a program runs, and takes the
+   buttons as commands, so no live view program is needed there either. */
 const DIAG_PY = [
   'from pybricks.hubs import PrimeHub',
   'from pybricks.pupdevices import Motor, ColorSensor, UltrasonicSensor, ForceSensor, ColorDistanceSensor',
@@ -134,17 +136,29 @@ const Diag = (() => {
   const pct = (mv) => Math.max(0, Math.min(100, Math.round((mv - 6800) / 15)));
 
   const lego = () => hubLink.connected && hubLink.kind === 'lego';
+  const boostr = () => hubLink.connected && !!hubLink.boostr;
 
   function msg(t) { $('diagMsg').textContent = t; }
   function ui() {
-    const lg = lego();
-    ['diagRun', 'diagHeading', 'diagScan'].forEach(id => { $(id).hidden = lg; });
+    const lg = lego(), bx = boostr();
+    $('diagRun').hidden = lg || bx;
+    ['diagHeading', 'diagScan'].forEach(id => { $(id).hidden = lg; });
+    $('diagCal').hidden = !bx;
     $('diagRun').textContent = state === 'off' ? 'Start live view' : 'Stop live view';
     $('diagRun').disabled = !hubLink.connected;
-    $('diagBody').classList.toggle('stale', lg ? !hubLink.snap : state !== 'on');
+    $('diagBody').classList.toggle('stale', lg ? !hubLink.snap : bx ? !hubLink.tele : state !== 'on');
     if (!hubLink.connected) msg('Connect the hub first.');
     else if (lg) msg('Live. LEGO hubs send these without a program, so nothing on the hub is stopped.');
+    else if (bx) msg('Live from the BOOSTR firmware: no program needed, and it keeps going while a program runs.');
     else if (state === 'off') msg('Starting live view stops the program on the hub.');
+    if (bx) rate();
+  }
+  // How often the hub sends readings. LEGO: 100 ms while the popout is open, else 250 ms (for the slot and battery).
+  // BOOSTR firmware: 100 ms while it is open, else off.
+  function rate() {
+    const open = !$('diag').hidden;
+    if (lego()) hubLink.subscribe(open ? 100 : 250).catch(() => {});
+    else if (boostr()) hubLink.telemetry(open ? 100 : 0, 3).catch(() => {});
   }
 
   async function start() {
@@ -156,7 +170,16 @@ const Diag = (() => {
     } catch (e) { state = 'off'; ui(); msg('Could not start: ' + e.message); }
   }
   async function stop() { try { await hubLink.stop(); } catch (e) {} }
-  const send = (c) => { if (state === 'on') hubLink.writeStdin(c + '\n').catch(e => msg('Command failed: ' + e.message)); };
+  // c: "g A 90" turn, "z A" angle = 0, "s A" stop, "h" heading = 0, "r" rescan. BOOSTR firmware takes them as commands.
+  function send(c) {
+    if (boostr()) {
+      const [a, n, x] = c.split(' ');
+      hubLink.liveControl({g:1, z:2, s:3, h:4, r:5}[a], Math.max(0, 'ABCDEF'.indexOf(n)), +x || 0)
+        .catch(e => msg(hubLink.running ? 'Stop the program on the hub to use these buttons.' : 'Command failed: ' + e.message));
+      return;
+    }
+    if (state === 'on') hubLink.writeStdin(c + '\n').catch(e => msg('Command failed: ' + e.message));
+  }
 
   // Called by app.js for the hub's running events. Returns true when the event belongs to live view.
   function running(r) {
@@ -233,6 +256,44 @@ const Diag = (() => {
       row('moving', NA) + row('top side', i ? FACES[i.up] || NA : NA) + row('buttons', NA) + row('running for', NA);
     $('diagPorts').innerHTML = 'ABCDEF'.split('').map(n => s.ports[n] ? legoCard(n, s.ports[n]) : emptyCard(n)).join('');
   }
+  // BOOSTR firmware readings (hub.js _teleHub / _telePorts). Hub and port packets arrive apart, so draw once after both.
+  const SIDES = ['top', 'bottom', 'left', 'right', 'front', 'back'], BTNS = ['left', 'center', 'right', 'bluetooth'];
+  let teleT = null;
+  function telemetry(h) {
+    if (h !== hubLink || $('diag').hidden || teleT) return;
+    teleT = setTimeout(() => { teleT = null; drawTele(h); }, 40);
+  }
+  // The same values the live view program prints, so portCard draws both.
+  // BOOSTR color ids (not the same as LEGO's LCOL from 5 on); 0xFF is none.
+  const BCOL = ['black', 'magenta', 'violet', 'blue', 'cyan', 'spring green', 'green', 'yellow', 'orange', 'red', 'white', 'gray', 'brown'];
+  function teleValues(p) {
+    const col = (c) => BCOL[c] || 'none';
+    if (p.k === 'm') return [p.angle, p.speed, p.flag ? 1 : 0, p.load];
+    if (p.k === 'c') return [col(p.color), p.refl, p.amb, p.h, p.s, p.v];
+    if (p.k === 'u') return [p.dist];
+    if (p.k === 'f') return [p.force.toFixed(1), p.flag ? '1' : '0', p.travel.toFixed(1)];
+    if (p.k === 'd') return [col(p.color), p.dist, p.refl, p.amb];
+    return [];
+  }
+  function drawTele(h) {
+    const s = h.tele;
+    if (!s || h !== hubLink || $('diag').hidden) return;
+    $('diagBody').classList.remove('stale');
+    const b = s.hub;
+    if (b) {
+      const btn = BTNS.filter((_, i) => b.buttons & (1 << i)), one = (x) => x.toFixed(1);
+      $('diagHub').innerHTML =
+        row('battery', (b.mv / 1000).toFixed(2) + ' V · ' + b.pct + ' %', b.mv < 7000 ? 'dg-bad' : '') +
+        row('current', b.ma + ' mA') + row('charger', b.charger & 0x80 ? CHG[b.charger & 0x7f] || 'connected' : 'not connected') +
+        row('heading', one(b.heading) + '°') + row('tilt', 'pitch ' + one(b.pitch) + '°, roll ' + one(b.roll) + '°') +
+        row('acceleration', b.accel.join(', ') + ' mm/s²') + row('rotation', b.gyro.map(one).join(', ') + ' °/s') +
+        row('moving', b.still ? 'no (still)' : 'yes') + row('top side', SIDES[b.up] || NA) +
+        row('buttons', btn.length ? btn.join(', ') : 'none') +
+        row('program', b.prog === 0xFF ? 'none running · slot ' + b.slot + ' selected' : 'slot ' + b.prog + ' · ' + (b.runMs / 1000).toFixed(1) + ' s');
+    }
+    $('diagPorts').innerHTML = 'ABCDEF'.split('').map(n => s.ports[n] ? portCard(n, s.ports[n].k, s.ports[n].id, teleValues(s.ports[n])) : emptyCard(n)).join('');
+  }
+
   function data(line) {
     if (state !== 'on') return;
     const now = Date.now();
@@ -254,13 +315,16 @@ const Diag = (() => {
 
   // ---------- popout ----------
   function init() {
-    // LEGO: notifications come faster (100 ms) while the popout is open, else every 250 ms for the slot and battery
-    const rate = () => { if (lego()) hubLink.subscribe($('diag').hidden ? 250 : 100).catch(() => {}); };
-    $('diagBtn').onclick = () => { $('diag').hidden = !$('diag').hidden; ui(); rate(); last = 0; if (lego()) devices(hubLink); };
+    $('diagBtn').onclick = () => { $('diag').hidden = !$('diag').hidden; ui(); rate(); last = 0; if (lego()) devices(hubLink); if (boostr()) drawTele(hubLink); };
     $('diagClose').onclick = () => { $('diag').hidden = true; rate(); };
     $('diagRun').onclick = () => state === 'off' ? start() : stop();
     $('diagHeading').onclick = () => send('h');
     $('diagScan').onclick = () => send('r');
+    $('diagCal').onclick = () => {
+      if (hubLink.running) { msg('Stop the program on the hub to calibrate the gyro.'); return; }
+      hubLink.calibrateImu().then(() => msg('Calibrating the gyro: keep the hub still on the table for a few seconds.'))
+        .catch(e => msg('Calibrating failed: ' + e.message + ' (the hub has to be still)'));
+    };
     $('diagPorts').onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) send(b.dataset.c); };
     // Drag by the title bar; the place is remembered
     const box = $('diag'), head = box.querySelector('.dg-head'), pos = AppSettings.get('diag.pos', null);
@@ -281,5 +345,5 @@ const Diag = (() => {
     ui();
   }
 
-  return {init, data, devices, running, lost, status, ui, get active() { return state !== 'off'; }};
+  return {init, data, devices, telemetry, running, lost, status, ui, get active() { return state !== 'off'; }};
 })();

@@ -663,7 +663,14 @@ $('robotBtn').onclick = () => RobotPorts.dialog();
 $('settingsBtn').onclick = async () => {
   const v = await Dialogs.settingsDialog(SETTINGS,
     [{label:'Robot setup (ports and names)…', value:'robot'}, {label:'Customize the toolbox…', value:'toolbox'}].concat(!Firmware.on ? [] : [
-      {label:'Run setup again…', value:'setup'}, {label:'Show the “different firmware” message again', value:'fwask'}]));
+      {label:'Run setup again…', value:'setup'}, {label:'Show the “different firmware” message again', value:'fwask'}]).concat(!canWipe() ? [] : [
+      {label:'Wipe all programs on ' + hubLink.name + '…', value:'wipe'}]).concat(!(hubLink.connected && hubLink.boostr) ? [] : [
+      {label:'Rename ' + hubLink.name + '…', value:'rename'}, {label:'Stop button on ' + hubLink.name + '…', value:'stopbtn'}]).concat([
+      {label:'Install BOOSTR firmware…', value:'boostr'}]));
+  if (v === 'boostr') Setup.installBoostr();
+  if (v === 'wipe') wipeHub();
+  if (v === 'rename') renameHub().catch(e => conLog(e.message + '\n', 'err'));
+  if (v === 'stopbtn') chooseStopButton();
   if (v === 'toolbox') customizeToolbox();
   if (v === 'robot') RobotPorts.dialog();
   if (v === 'setup') Setup.run();
@@ -749,38 +756,58 @@ function lastSlot(h) {
   Object.keys(rec).forEach(s => { if (rec[s].id === progKey() && (best === undefined || rec[s].t > rec[best].t)) best = s; });
   return best === undefined ? undefined : Number(best);
 }
+// Returns the record's v (the program's hash, base36), which BOOSTR hubs also keep with the slot
 function rememberSlot(h, slot) {
   const v = !cur ? '' : progVersion(cur.kind === 'py' ? $('pyText').value : Blockly.serialization.workspaces.save(ws));
   setHubRecord(h, Object.assign({}, hubRecord(h), {[slot]: {id:progKey(), name:cur ? cur.name : 'program', v, t:Date.now()}}));
+  return v;
 }
+// Hubs with slots: LEGO firmware, and Pybricks with the BOOSTR firmware (hub.js)
+const hasSlots = (h) => h.connected && (h.kind === 'lego' || !!h.boostr);
 // Connection label. LEGO: "connected · LEGO 1.8.149 · slot ◀ 3 ▶ · 🔋 82%"
 function hubLabel(h) {
-  const lego = h.connected && h.kind === 'lego';
-  $('conState').textContent = !h.connected ? '' : lego ? ' connected · LEGO ' + h.fw + ' ·' : ' connected' + (h.fw ? ' · fw ' + h.fw : '');
-  $('slotPick').hidden = $('hubProgs').hidden = !lego;
-  if (lego) $('slotNum').textContent = h.selectedSlot(lastSlot(h));
+  const lego = h.connected && h.kind === 'lego', slots = hasSlots(h);
+  $('conState').textContent = !h.connected ? '' : lego ? ' connected · LEGO ' + h.fw + ' ·' : ' connected' + (h.fw ? ' · fw ' + h.fw : '') + (slots ? ' ·' : '');
+  $('slotPick').hidden = $('hubProgs').hidden = !slots;
+  if (slots) $('slotNum').textContent = h.selectedSlot(lastSlot(h));
   $('conBatt').textContent = lego && h.battery != null ? '· 🔋 ' + h.battery + '%' : '';
 }
-$('slotPrev').onclick = () => hubLink.setSlot(hubLink.selectedSlot(lastSlot(hubLink)) - 1);
-$('slotNext').onclick = () => hubLink.setSlot(hubLink.selectedSlot(lastSlot(hubLink)) + 1);
+const stepSlot = (d) => Promise.resolve(hubLink.setSlot(hubLink.selectedSlot(lastSlot(hubLink)) + d)).catch(e => conLog(e.message + '\n', 'err'));
+$('slotPrev').onclick = () => stepSlot(-1);
+$('slotNext').onclick = () => stepSlot(1);
 
 // Hub programs (LEGO): which app program is in each slot of this hub, from this browser's record. Missions can then
 // be run from the hub's own buttons. The hub can't list its slots, so slots filled elsewhere don't show.
+// BOOSTR hubs list their own slots, with the name and hash ▶ sent along, so programs from other computers show too.
+const progState = (p, v) => !p ? 'not in this browser' : savedVersion(p) === v ? 'up to date' : 'changed since, press ▶ to update';
+async function boostrRows(here) {
+  const rec = hubRecord(hubLink);
+  return (await hubLink.slotList()).map(s => {
+    const v = s.hash.toString(36), r = rec[s.slot];
+    // The program this browser sent there, else one with the same name
+    const p = (r && r.v === v && Projects.get(r.id)) || (s.name && Projects.get((Projects.list().find(m => m.name === s.name) || {}).id));
+    return {slot:s.slot, name:s.name || (p ? p.name : 'slot ' + s.slot), here:s.slot === here, sent:s.time ? ago(s.time) : 'from somewhere else',
+      state:s.name ? progState(p, v) : 'no name (not sent by this app)'};
+  });
+}
 async function hubPrograms() {
   for (;;) {
-    if (!hubLink.connected || hubLink.kind !== 'lego') return;
-    const rec = hubRecord(hubLink), here = hubLink.selectedSlot(lastSlot(hubLink));
-    const rows = Object.keys(rec).map(Number).sort((a, b) => a - b).map(slot => {
-      const r = rec[slot], p = Projects.get(r.id);
-      return {slot, name:p ? p.name : r.name, here:slot === here, sent:ago(r.t),
-        state:!p ? 'not in this browser any more' : savedVersion(p) === r.v ? 'up to date' : 'changed since, press ▶ to update'};
-    });
-    const a = await Dialogs.hubPrograms(hubLink.name, rows);
+    if (!hasSlots(hubLink)) return;
+    const rec = hubRecord(hubLink), here = hubLink.selectedSlot(lastSlot(hubLink)), bx = hubLink.kind !== 'lego';
+    let rows;
+    try {
+      rows = bx ? await boostrRows(here) : Object.keys(rec).map(Number).sort((a, b) => a - b).map(slot => {
+        const r = rec[slot], p = Projects.get(r.id);
+        return {slot, name:p ? p.name : r.name, here:slot === here, sent:ago(r.t), state:!p ? 'not in this browser any more' : progState(p, r.v)};
+      });
+    } catch (e) { conLog('Could not read the hub’s slots: ' + e.message + '\n', 'err'); return; }
+    const a = await Dialogs.hubPrograms(hubLink.name, rows, bx ? 'Every slot on this hub that holds a program.' : null);
     if (!a) return;
-    const r = rec[a.slot], name = r && rows.find(x => x.slot === a.slot).name;
+    const name = (rows.find(x => x.slot === a.slot) || {}).name;
     try {
       if (a.act === 'rename') await renameHub();
-      else if (a.act === 'pick') { hubLink.setSlot(a.slot); return; }
+      else if (a.act === 'wipe') await wipeHub();
+      else if (a.act === 'pick') { await hubLink.setSlot(a.slot); return; }
       else if (a.act === 'run') {
         HubLog.startRun(name, []); RunView.stop(); lastRunCode = ''; lastRunPy = false; lastRunKey = null;
         conLog('Running slot ' + a.slot + ' (“' + name + '”)\n', 'sys');
@@ -796,10 +823,38 @@ async function hubPrograms() {
 }
 $('hubProgs').onclick = hubPrograms;
 
-// Rename the LEGO hub (SetHubNameRequest). Its Hub programs record and "don't ask again" move to the new name.
+// Empty every slot on the hub (LEGO: 20 slots, BOOSTR firmware: hubLink.slots). Stock Pybricks can't clear slots.
+const canWipe = () => hasSlots(hubLink);
+async function wipeHub() {
+  if (!canWipe()) return;
+  const n = hubLink.kind === 'lego' ? SLOTS : hubLink.slots || 25;
+  if (!await Dialogs.confirmBox('Remove all programs from all ' + n + ' slots of ' + hubLink.name + '?\n' +
+    'Programs from other computers or the SPIKE App are removed too. The programs in this app stay.', 'WIPE ALL')) return;
+  conLog('Wiping all slots of ' + hubLink.name + '…\n', 'sys');
+  try {
+    for (let s = 0; s < n; s++) await hubLink.clearSlot(s);
+    setHubRecord(hubLink, {});
+    conLog('All ' + n + ' slots cleared\n', 'sys');
+  } catch (e) { conLog('Wiping stopped: ' + e.message + '\n', 'err'); }
+}
+
+// BOOSTR: which hub button stops a program (the hub remembers it, and can't tell the app what it is)
+async function chooseStopButton() {
+  const v = await Dialogs.choice('Stop button on ' + hubLink.name,
+    'Which button on the hub stops a running program. The hub remembers it, even without this app.', [
+      {value:BX_BTN.CENTER, label:'Center button (normal)'}, {value:BX_BTN.LEFT, label:'Left button'},
+      {value:BX_BTN.RIGHT, label:'Right button'}, {value:BX_BTN.BLUETOOTH, label:'Bluetooth button'},
+      {value:0, label:'None (only the app can stop it)'}]);
+  if (v == null || !hubLink.connected) return;
+  try { await hubLink.setStopButton(Number(v)); conLog('Stop button set\n', 'sys'); }
+  catch (e) { conLog('Could not set the stop button: ' + e.message + '\n', 'err'); }
+}
+
+// Rename the hub (LEGO: SetHubNameRequest, up to 30 characters; BOOSTR: up to 15). Its Hub programs record and
+// "don't ask again" move to the new name.
 async function renameHub(name) {
-  const old = hubLink.name, bytes = (v) => new TextEncoder().encode(v).length;
-  if (name == null) name = await Dialogs.askName('Rename hub', 'hub name', (v) => bytes(v) > 30 ? 'The hub name can be at most 30 characters long.' : '', {initial:old});
+  const old = hubLink.name, bytes = (v) => new TextEncoder().encode(v).length, max = hubLink.kind === 'lego' ? 30 : 15;
+  if (name == null) name = await Dialogs.askName('Rename hub', 'hub name', (v) => bytes(v) > max ? 'The hub name can be at most ' + max + ' characters long.' : '', {initial:old});
   if (!name || name.trim() === old) return;
   await hubLink.rename(name);
   ['hub.programs', 'hub.noAsk'].forEach(k => {
@@ -811,17 +866,31 @@ async function renameHub(name) {
 }
 
 // A program started. From the hub's own buttons (no ▶ just before): a new run log. On LEGO the slot on the hub's
-// display says which program it is; if it isn't the one ▶ sent last, its block names and error lines are unknown.
+// display (BOOSTR: the selected slot) says which program it is; if it isn't the one ▶ sent last, its block names
+// and error lines are unknown.
 function hubStarted() {
   if (HubLog.armed) { HubLog.started(); return; }
   let name, same = lastRunKey !== null;
-  if (hubLink.kind === 'lego') {
+  if (hasSlots(hubLink)) {
     const slot = hubLink.selectedSlot(lastSlot(hubLink)), rec = hubRecord(hubLink)[slot];
     same = !!rec && rec.id === lastRunKey;
     name = rec ? rec.name : 'slot ' + slot;
   }
   if (!same) { lastRunCode = ''; lastRunPy = false; RunView.stop(); }
   HubLog.started(name, same);
+}
+
+// BOOSTR: a run started from the hub's buttons (at a match, no computer) that ended with an error is kept on the hub.
+// Shown in the console on connect, then cleared on the hub.
+async function checkCrash(h) {
+  try {
+    const c = await h.crashReport();
+    if (!c || h !== hubLink) return;
+    const rec = hubRecord(h)[c.slot];
+    conLog('While not connected, the program in slot ' + c.slot + (rec ? ' (“' + rec.name + '”)' : '') + ' stopped with an error' +
+      (c.exit ? ' (exit code ' + c.exit + ')' : '') + ':\n' + (c.text || '(no message)').replace(/\n?$/, '\n'), 'err');
+    await h.clearCrashReport();
+  } catch (e) { conLog('Could not read the hub’s crash report: ' + e.message + '\n', 'err'); }
 }
 
 // hubLink is whichever link connected last (HubLink for Pybricks, SpikeLink for LEGO, spikelink.js)
@@ -839,6 +908,8 @@ const hubEvents = {
     if (!h.connected) { Diag.lost(); RobotPorts.lost(); RunView.finish(); } else Diag.ui();
     Firmware.setConnected(h.connected ? h.kind : null);   // toolbox, warnings and Learn follow the hub
     if (h.connected) Setup.connected(h);                    // "this hub runs other firmware" (setup.js)
+    if (h.connected && h.boostr) checkCrash(h);             // an error from a run started on the hub
+    if (h.connected) Setup.firmwareNote(h);                 // BOOSTR firmware tip or update note
     if (typeof Tutorial !== 'undefined') Tutorial.update(); // steps that wait for a connected hub
   },
   onChange: (h) => {   // LEGO: battery, the slot on the hub's display or picker, or a new hub name
@@ -847,6 +918,7 @@ const hubEvents = {
     $('connectLabel').textContent = h.connected ? h.name : 'Connect';
   },
   onDevices: (h) => Diag.devices(h),   // LEGO device notifications (live view)
+  onTelemetry: (h) => Diag.telemetry(h),   // BOOSTR firmware readings (live view)
   onStatus: (f) => Diag.status(f),
   onOutput: (t) => { hubText(t); hubWatch(t); },
   onRunning: (r) => {
@@ -938,9 +1010,18 @@ async function runProgram(opts) {
         if (!moduleMpy.has(check)) moduleMpy.set(check, await compilePy(check, '_portcheck.py'));
         mods.push({name:'_portcheck', mpy:moduleMpy.get(check)});
       }
+      // BOOSTR: into the selected slot, then the slot gets the program's name and hash (Hub programs list)
+      const slot = hubLink.boostr ? hubLink.selectedSlot() : null;
+      if (slot != null && !await askReplace(slot)) { RunView.stop(); $('playBtn').disabled = false; return; }
       conLog('Uploading ' + mods.reduce((n, m) => n + m.mpy.length, mpy.length) + ' bytes' +
-        (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + '...\n', 'sys');
-      await hubLink.downloadAndRun(mpy, null, mods);
+        (mods.length ? ' (with ' + mods.map(m => m.name).join(', ') + ')' : '') + (slot != null ? ' → slot ' + slot : '') + '...\n', 'sys');
+      await hubLink.downloadAndRun(mpy, null, mods, slot);
+      if (slot != null) {
+        const v = rememberSlot(hubLink, slot);
+        hubLink.setSlotMeta(slot, parseInt(v, 36) || 0, Date.now(), cur ? cur.name : 'program')
+          .catch(e => conLog('Could not name slot ' + slot + ': ' + e.message + '\n', 'err'));
+        hubLabel(hubLink);
+      }
     }
   } catch (e) {
     // Compiler errors: what, where (with the line of code) and how to fix it, plus the compiler's own words
@@ -955,6 +1036,22 @@ async function runProgram(opts) {
 }
 $('playBtn').onclick = () => runProgram();
 
+// Another app program that ▶ put in this slot (this browser's record): ask before replacing it. False = don't run.
+async function askReplace(slot) {
+  const had = hubRecord(hubLink)[slot];
+  if (!had || had.id === progKey() || !AppSettings.get('hub.askReplace', true)) return true;
+  const p = Projects.get(had.id), was = p ? p.name : had.name;
+  const v = await Dialogs.choice('Replace “' + was + '” in slot ' + slot + '?',
+    'Slot ' + slot + ' on ' + hubLink.name + ' has “' + was + '” in it (sent ' + ago(had.t) + ').\n' +
+    'To keep it, choose another slot with the slot picker or the hub’s buttons, then press ▶ again.', [
+      {value:'yes', label:'Replace it with “' + (cur ? cur.name : 'this program') + '”'},
+      {value:'always', label:'Replace it, and don’t ask again'},
+      {value:'no', label:'Cancel'}]);
+  if (v === 'always') AppSettings.set('hub.askReplace', false);
+  if (v !== 'yes' && v !== 'always') { conLog('Not run: slot ' + slot + ' still has “' + was + '”.\n', 'sys'); return false; }
+  return true;
+}
+
 // LEGO hubs get program.py, the shim and each module as its own file (spiketarget.js),
 // in the slot picker's slot. Line numbers stay the editor's, so tracebacks need no offset.
 // Returns false when the user chose not to replace another app program in that slot.
@@ -962,18 +1059,7 @@ async function runOnLego(code, given) {
   const {files} = await SpikeTarget.build(code, await HubModules.forCode(code, given));
   const prog = files.pop(), mods = files.map(f => ({name:f.name.replace(/\.py$/, ''), text:f.text}));
   const slot = hubLink.selectedSlot(lastSlot(hubLink)), size = (t) => new TextEncoder().encode(t).length;
-  const had = hubRecord(hubLink)[slot];
-  if (had && had.id !== progKey() && AppSettings.get('hub.askReplace', true)) {
-    const p = Projects.get(had.id), was = p ? p.name : had.name;
-    const v = await Dialogs.choice('Replace “' + was + '” in slot ' + slot + '?',
-      'Slot ' + slot + ' on ' + hubLink.name + ' has “' + was + '” in it (sent ' + ago(had.t) + ').\n' +
-      'To keep it, choose another slot with the slot picker or the hub’s buttons, then press ▶ again.', [
-        {value:'yes', label:'Replace it with “' + (cur ? cur.name : 'this program') + '”'},
-        {value:'always', label:'Replace it, and don’t ask again'},
-        {value:'no', label:'Cancel'}]);
-    if (v === 'always') AppSettings.set('hub.askReplace', false);
-    if (v !== 'yes' && v !== 'always') { conLog('Not run: slot ' + slot + ' still has “' + was + '”.\n', 'sys'); return false; }
-  }
+  if (!await askReplace(slot)) return false;
   // The hub compiles every .py file on each start (about 1 s for the helper and fll_paths), so the modules go
   // compiled. program.py stays source: it runs as __main__ and its error lines and messages stay the same.
   if (AppSettings.get('hub.legoMpy', true)) for (const m of mods) {

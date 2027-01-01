@@ -106,9 +106,25 @@ const RobotPorts = (() => {
     try { const r = await legoReport(); return differences(r).length ? r : null; } catch (e) { return null; }
   }
 
+  // BOOSTR firmware: the ports from its telemetry (hub.js), so no program is uploaded; an upload would replace
+  // the program in the hub's selected slot.
+  async function boostrReport() {
+    const h = hubLink, since = Date.now(), was = h._teleMs, fresh = () => h.tele && h.tele.portsT > since;
+    await h.telemetry(100, 3);
+    try {
+      for (let t = 0; t < 20 && !fresh(); t++) await new Promise(r => setTimeout(r, 100));
+      if (!fresh()) throw new Error('The hub did not send what is on its ports. Try again.');
+      await new Promise(r => setTimeout(r, 300));   // the ports can come in more than one packet
+    } finally { if (was !== 100) h.telemetry(was > 0 ? was : 0, 3).catch(() => {}); }
+    const r = {};
+    LETTERS.forEach(p => { const d = h.tele.ports[p]; r[p] = d ? d.id : 0; });
+    return r;
+  }
+
   async function detect() {
     if (!hubLink.connected) throw new Error('Connect the hub first.');
     if (hubLink.kind === 'lego') return legoReport();
+    if (hubLink.boostr) return boostrReport();
     state = 'starting';
     try {
       if (!mpy) mpy = await compilePy(checkPy(null), 'detect.py');

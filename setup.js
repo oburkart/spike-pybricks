@@ -40,9 +40,12 @@ const Setup = (() => {
       '<p><b>Slots:</b> choose a slot with the hub’s buttons or the slot picker next to the hub name, then press ▶.</p>';
   }
   function notesFor(kind) {
-    if (kind === 'pybricks') return '<p>Install Pybricks on the hub at ' + LINKS.pybricks + '. Every block is available.</p>';
+    if (kind === 'boostr') return '<p>BOOSTR is this app’s own version of Pybricks. Every block is available, plus:</p>' + list(BOOSTR_ADDS) +
+      '<p>Install it from here: Settings ⚙ → <b>Install BOOSTR firmware…</b> (Chrome or Edge, with a USB cable).</p>';
+    if (kind === 'pybricks') return '<p>Install Pybricks on the hub at ' + LINKS.pybricks + '. Every block is available.</p>' +
+      '<p>Even better: the <b>BOOSTR firmware</b>, this app’s own Pybricks with 25 slots and live view. Settings ⚙ → <b>Install BOOSTR firmware…</b></p>';
     if (kind === 'lego') return '<p>Keep the hub up to date in ' + LINKS.lego + ' (it can’t be updated from here).</p>' + legoNotes();
-    return '<p>Pybricks is installed at ' + LINKS.pybricks + '. The LEGO firmware is updated in ' + LINKS.lego + '.</p>' +
+    return '<p>BOOSTR is installed from this app (Settings ⚙ → <b>Install BOOSTR firmware…</b>). Pybricks is installed at ' + LINKS.pybricks + '. The LEGO firmware is updated in ' + LINKS.lego + '.</p>' +
       '<p>Until a hub connects, every block is shown. When it connects, the app shows what that hub can run.</p>';
   }
   async function connect() {
@@ -63,20 +66,26 @@ const Setup = (() => {
     if (!r || r.v === 'skip') return;
 
     r = await page('What’s on your SPIKE hubs?',
-      '<p>Either is fine. Programs work on both. This sets which blocks and tutorials you see before a hub is connected.</p>',
-      [['pybricks', 'Pybricks'], ['lego', 'LEGO (SPIKE App 3)'], ['auto', 'A mix / not sure'], ['check', 'Connect a hub and check']]);
+      '<p>Any of them is fine. Programs work on all of them. This sets which blocks and tutorials you see before a hub is connected.</p>',
+      [['boostr', 'BOOSTR firmware (recommended)'], ['pybricks', 'Pybricks'], ['lego', 'LEGO (SPIKE App 3)'], ['auto', 'A mix / not sure'], ['check', 'Connect a hub and check']]);
     if (!r) return;
     let kind = r.v;
     if (kind === 'check') kind = (await connect()) || 'auto';
-    AppSettings.set('hub.expect', kind);
+    if (kind === 'pybricks' && hubLink.connected && hubLink.boostr) kind = 'boostr';
+    AppSettings.set('hub.expect', kind === 'boostr' ? 'pybricks' : kind);   // BOOSTR is Pybricks: same blocks
     if (hubLink.connected) AppSettings.set('hub.last', hubLink.kind);
 
-    r = await page(kind === 'lego' ? 'LEGO firmware' : kind === 'pybricks' ? 'Pybricks firmware' : 'Both firmwares', notesFor(kind), [['next', 'Next']]);
+    const titles = {lego:'LEGO firmware', pybricks:'Pybricks firmware', boostr:'BOOSTR firmware'};
+    const next = [['next', 'Next']];
+    if (kind === 'boostr' && !(hubLink.connected && hubLink.boostr)) next.push(['install', 'Install it now…']);
+    r = await page(titles[kind] || 'All firmwares', notesFor(kind), next);
     if (!r) return;
+    if (r.v === 'install') await installBoostr();   // then on with the rest of setup
 
-    if (kind === 'lego' && hubLink.connected && hubLink.kind === 'lego') {
+    const named = hubLink.connected && (hubLink.kind === 'lego' || hubLink.boostr);   // hubs this app can rename
+    if (named) {
       r = await page('Name the hub', '<p>Give the hub a name your team will recognize in the Connect list (it shows after the hub restarts).</p>' +
-        '<input class="dlg-input" type="text" data-f="name" maxlength="30" value="' + esc(hubLink.name) + '">', [['name', 'Rename'], ['next', 'Skip']]);
+        '<input class="dlg-input" type="text" data-f="name" maxlength="' + (hubLink.boostr ? 15 : 30) + '" value="' + esc(hubLink.name) + '">', [['name', 'Rename'], ['next', 'Skip']]);
       if (!r) return;
       if (r.v === 'name' && r.form.name.trim() && r.form.name.trim() !== hubLink.name) {
         try { await renameHub(r.form.name); } catch (e) { conLog(e.message + '\n', 'err'); }
@@ -159,5 +168,111 @@ const Setup = (() => {
     if (r && r.form.noAsk) AppSettings.set('hub.noAsk', Object.assign({}, AppSettings.get('hub.noAsk', {}), {[h.name]: h.kind}));
   }
 
-  return {first, run, connected, notes:() => page('What’s different on LEGO firmware', legoNotes(), [['ok', 'OK']])};
+  // ---------- BOOSTR firmware (spike-firmware-build-plan.md Phase 10) ----------
+  // firmware/boostr.json: {version (the hub's firmware revision, ends in -boostr), file, date, hub}. The zip sits next to it.
+  let bxInfo;
+  // file is dropped when the zip isn't there, so nothing links to a missing download
+  const boostrInfo = () => bxInfo || (bxInfo = fetch('firmware/boostr.json', {cache:'no-cache'})
+    .then(r => r.ok ? r.json() : null)
+    .then(async (i) => { if (i && i.file && !(await fetch('firmware/' + i.file, {method:'HEAD', cache:'no-cache'})).ok) i.file = ''; return i; })
+    .catch(() => null));
+  const BOOSTR_ADDS = ['25 program slots, with the program names kept on the hub', 'Live view of the hub, motors and sensors, even while a program runs',
+    'Rename the hub, choose the stop button and calibrate the gyro from this app', 'Errors from runs started on the hub show in the console when you connect',
+    'Saved settings for Python programs (kv_get / kv_set)'];
+  // Installed right here over USB (flasher.js): what it adds and the hub name → update mode → choose the hub → write
+  const GOING_BACK = '<p><b>Going back</b> to stock Pybricks: ' + LINKS.pybricks + ' → Settings → Install Pybricks Firmware. ' +
+    'To LEGO firmware: ' + LINKS.lego + '. Your programs in this app stay either way.</p>';
+  async function installBoostr() {
+    const info = await boostrInfo(), zip = info && info.file ? 'firmware/' + info.file : null;
+    if (!zip) { await page('Install the BOOSTR firmware', '<p><b>The firmware isn’t on this site yet.</b> Ask your coach.</p>', [['ok', 'OK']]); return; }
+    if (!Flasher.usb()) { await page('Install the BOOSTR firmware', '<p>Installing needs USB access, which only <b>Chrome</b> and <b>Edge</b> on a computer have.</p>', [['ok', 'OK']]); return; }
+    const ver = info.version ? ' (version ' + esc(info.version) + (info.date ? ', ' + esc(info.date) : '') + ')' : '';
+    let r = await page('Install the BOOSTR firmware',
+      '<p>BOOSTR firmware' + ver + ' is this app’s own version of Pybricks for the <b>' + esc(info.hub || 'SPIKE Prime hub') + '</b>. Every Pybricks block works, plus:</p>' +
+      list(BOOSTR_ADDS) +
+      '<p><b>Installing erases the programs and settings on the hub.</b> Your programs in this app are not touched.</p>' +
+      '<p>Hub name (shows in the Connect list, at most 15 letters):</p><input class="dlg-input" type="text" data-f="name" maxlength="15" value="' +
+      esc(hubLink.connected ? hubLink.name : AppSettings.get('boostr.lastName', '')) + '" placeholder="e.g. Rockets 1">' + GOING_BACK,
+      [['next', 'Next'], ['cancel', 'Cancel']]);
+    if (!r || r.v !== 'next') return;
+    const name = (r.form.name || '').trim();
+    if (new TextEncoder().encode(name).length > 15) { conLog('The hub name can be at most 15 characters long.\n', 'err'); return; }
+    if (name) AppSettings.set('boostr.lastName', name);
+
+    for (;;) {
+      r = await page('Put the hub in update mode',
+        '<ol class="setup-list"><li>Turn the hub off and unplug its USB cable.</li>' +
+        '<li>Hold down the <b>Bluetooth button</b> (top right) and plug the USB cable into the computer.</li>' +
+        '<li>Keep holding until the Bluetooth light flashes in different colors, then let go.</li>' +
+        '<li>Click <b>Choose the hub</b> and pick <b>LEGO Technic Large Hub in DFU Mode</b> (or similar).</li></ol>' +
+        '<p><b>Not in the list on Windows?</b> Windows needs the WinUSB driver for the hub’s update mode once: get <a href="https://zadig.akeo.ie" target="_blank" rel="noopener">Zadig</a>, ' +
+        'choose the hub in update mode, pick <b>WinUSB</b> and click Install Driver. Then try again.</p>',
+        [['pick', 'Choose the hub'], ['compare', 'Compare only (writes nothing)'], ['cancel', 'Cancel']]);
+      if (!r || (r.v !== 'pick' && r.v !== 'compare')) return;
+      let dev;
+      try { dev = await Flasher.pick(); } catch (e) { if (e.name === 'NotFoundError') continue; conLog('USB: ' + e.message + '\n', 'err'); continue; }
+      if (r.v === 'compare') { await compareBoostr(dev, zip, name); return; }
+      if (await writeBoostr(dev, zip, name)) return;
+    }
+  }
+  // Diagnosis: what is on the hub (say, after code.pybricks.com installed the same zip under the same name) against
+  // what this installer would write. Every difference goes to the console.
+  async function compareBoostr(dev, zip, name) {
+    const c = Dialogs.open('<div class="dlg-title">Comparing</div><div class="dlg-body"><div class="dlg-msg">' +
+      '<p class="fl-msg">Getting the firmware…</p><progress class="fl-bar" max="1" value="0" style="width:100%"></progress></div></div>', true);
+    const say = (t, p) => { c.querySelector('.fl-msg').textContent = t; if (p != null) c.querySelector('.fl-bar').value = p; };
+    const hex = (a) => a.map(x => x.toString(16).padStart(2, '0')).join(' ');
+    try {
+      const res = await fetch(zip, {cache:'no-cache'});
+      if (!res.ok) throw new Error('Could not download the firmware (' + res.status + ').');
+      const fw = await Flasher.loadFirmware(await res.arrayBuffer(), name);
+      const diffs = await Flasher.compare(dev, fw, say);
+      Dialogs.close();
+      conLog('Compare, name “' + name + '”, image ' + fw.image.length + ' bytes from 0x' + fw.start.toString(16) + ': ' +
+        (diffs.length ? diffs.length + (diffs.length >= 50 ? '+' : '') + ' difference(s)' : 'the hub has exactly this image (and 0xFF for 4 KB after it)') + '\n', 'sys');
+      diffs.forEach(d => conLog('  0x' + d.addr.toString(16) + (d.addr - fw.start >= fw.image.length ? ' (after the image)' : '') +
+        '\n    hub:  ' + hex(d.hub) + '\n    ours: ' + hex(d.ours) + '\n', 'sys'));
+    } catch (e) { Dialogs.close(); conLog('Compare failed: ' + e.message + '\n', 'err'); }
+  }
+  // Progress screen while it writes. Returns true when done or given up, false to try update mode again.
+  async function writeBoostr(dev, zip, name) {
+    if (hubLink.connected) hubLink.disconnect();
+    const c = Dialogs.open('<div class="dlg-title">Installing the BOOSTR firmware</div><div class="dlg-body"><div class="dlg-msg">' +
+      '<p class="fl-msg">Getting the firmware…</p><progress class="fl-bar" max="1" value="0" style="width:100%"></progress>' +
+      '<p>Keep the USB cable plugged in and don’t close this page.</p></div></div>', true);
+    const say = (t, p) => { c.querySelector('.fl-msg').textContent = t; if (p != null) c.querySelector('.fl-bar').value = p; };
+    try {
+      const res = await fetch(zip, {cache:'no-cache'});
+      if (!res.ok) throw new Error('Could not download the firmware (' + res.status + ').');
+      const fw = await Flasher.loadFirmware(await res.arrayBuffer(), name);
+      const res2 = await Flasher.flash(dev, fw, say);
+      Dialogs.close();
+      conLog('BOOSTR firmware ' + (fw.meta['firmware-version'] || '') + ' installed' + (name ? ' as “' + name + '”' : '') +
+        (res2.verified ? ' and checked' : ' (this hub’s update mode can’t be read back, so it wasn’t checked)') + '\n', 'sys');
+      await page('Done', '<p>The hub restarts with the BOOSTR firmware. If its light stays off, unplug the USB cable and press the center button. ' +
+        'Then click <b>Connect</b> and choose <b>' + esc(name || 'the hub') + '</b>.</p>', [['ok', 'OK']]);
+      return true;
+    } catch (e) {
+      Dialogs.close();
+      conLog('Installing the firmware failed: ' + e.message + '\n', 'err');
+      const r = await page('Installing didn’t work', '<p>' + esc(e.message) + '</p><p>The hub is fine: it can always go back into update mode. ' +
+        'Unplug it, put it in update mode again and retry.</p>' + GOING_BACK, [['again', 'Try again'], ['cancel', 'Close']]);
+      return !r || r.v !== 'again';
+    }
+  }
+  // On connect: stock Pybricks → one note per hub that BOOSTR exists; BOOSTR → a note when the site has another version
+  async function firmwareNote(h) {
+    if (h.kind !== 'pybricks') return;
+    const info = await boostrInfo();
+    if (!h.boostr) {
+      const told = AppSettings.get('boostr.told', {});
+      if (told[h.name] || !(info && info.file)) return;
+      AppSettings.set('boostr.told', Object.assign({}, told, {[h.name]: true}));
+      conLog('Tip: the BOOSTR firmware adds 25 slots, live view while programs run and more to this hub. Settings ⚙ → Install BOOSTR firmware…\n', 'sys');
+    } else if (info && info.version && h.fw && h.fw !== info.version) {
+      conLog('This hub has BOOSTR firmware ' + h.fw + '; this site has ' + info.version + '. Settings ⚙ → Install BOOSTR firmware… to update.\n', 'sys');
+    }
+  }
+
+  return {first, run, connected, installBoostr, firmwareNote, notes:() => page('What’s different on LEGO firmware', legoNotes(), [['ok', 'OK']])};
 })();
